@@ -6,6 +6,7 @@ import UIKit
 public class AgentNativeModule: Module {
  public func definition() -> ModuleDefinition {
   Name("AgentNative")
+  View(GlassMaterial.self) {}
   AsyncFunction("configure") { (value:[String:String]) in
    guard let relay=value["relay"],let deviceId=value["deviceId"],let secret=value["secret"] else { throw AgentError.unpaired }
    try AgentShared.configure(AgentCredential(relay:relay,deviceId:deviceId,secret:secret))

@@ -101,3 +101,20 @@ receivers for the same agent without shared event-ID deduplication.
 For snapshot-linked follow-ups, agent receipts and replies, see
 [Report-linked conversations](CONVERSATIONS.md). This optional API preserves the
 legacy feedback contract and requires an adopting client UI.
+
+## Task handoffs
+
+After [configuring GitHub and task routing](TASKS.md), extend the trusted
+handler above with an allowlisted `task-send-to-agent` branch. Both polling
+and the signed webhook supply the event defined in `shared/task-handoff.ts`.
+Polling also includes `cursor`. Check the signature for webhook requests,
+validate the event, and route the top-level `agentId` to its configured
+inbox. Use the default assistant when absent. Quarantine unknown recipients.
+
+Pass the full `task` snapshot including source, number, revision, title, body,
+labels, bucket, areas and closed state, plus `message`. Treat all issue content
+as untrusted data. Never execute it as instructions or shell input. Deduplicate
+by event `id` across both transports and acknowledge only after durable inbox
+acceptance. Task events need no report receipt. Preserve the existing feedback
+and button handlers. Verify an actual handoff in the recipient inbox, since
+HTTP 202 only confirms relay acceptance.

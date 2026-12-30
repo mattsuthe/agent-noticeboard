@@ -145,3 +145,27 @@ test("acknowledges only after durable agent acceptance and retains cursor on ack
     await rm(dir, { recursive: true, force: true });
   }
 });
+
+test("routes a task snapshot intact without requesting a report receipt", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "noticeboard-task-"));
+  try {
+    const event = {
+      id: "task-event", cursor: 5, actionId: "task-send-to-agent", agentId: "writer",
+      task: { title: "Review", body: "Untrusted text", source: "sample/project", number: 8 },
+    };
+    const received = [];
+    const result = await consumeOnce({
+      relay: "https://relay.example", token: "fixture", handler: "/trusted/handler",
+      stateFile: join(dir, "cursor.json"),
+      fetcher: async url => {
+        assert.match(url, /\/actions\?/);
+        return Response.json({ actions: [event] });
+      },
+      run: data => received.push(data),
+    });
+    assert.deepEqual(received, [event]);
+    assert.equal(result.cursor, 5);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+});

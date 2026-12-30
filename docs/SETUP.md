@@ -29,3 +29,11 @@ Use only an internal TestFlight group if you want private testing. Add eligible 
 ## Verify before handing off
 
 Follow docs/OPERATIONS.md physical checks and relay/scripts/smoke.sh. Do not run smoke against a dashboard while another agent is writing: it temporarily replaces and restores state. Record build/runtime, phone OS, and observed push/widget/action/OTA results in your own deployment notes. Infrastructure setup, code presence, and APNs acceptance alone are not physical acceptance.
+
+## Optional GitHub Issues workspace
+
+Apply all migrations including `0007_tasks.sql`. Follow [Tasks](TASKS.md) to
+configure a GitHub App or fine-grained PAT, `TASK_SOURCES`, optional
+`TASK_AGENT_ROUTES` and `GITHUB_WEBHOOK_SECRET`. No sources are preconfigured.
+Install a new native build for Liquid Glass and extend your
+[action receiver](INTEGRATION.md#task-handoffs) for `task-send-to-agent`.

@@ -478,16 +478,17 @@ describe("relay integration", () => {
     expect((await call("/pages/briefing", "DELETE", undefined, headers)).status).toBe(
       401,
     );
+    const keepUntil = new Date(Date.now() + 86400000).toISOString();
     const created = await call("/pages", "POST", {
       id: "plan/1",
       title: "Morning briefing",
       markdown: "## Today\n\nReview the queue.",
-      keepUntil: "2026-12-01T00:00:00Z",
+      keepUntil,
     });
     expect(created.status).toBe(200);
     const page = Page.parse(await created.json());
     expect(page.title).toBe("Morning briefing");
-    expect(Date.parse(page.keepUntil!)).toBe(Date.parse("2026-12-01T00:00:00Z"));
+    expect(Date.parse(page.keepUntil!)).toBe(Date.parse(keepUntil));
     const listed = PageList.parse(
       await (await call("/pages", "GET", undefined, headers)).json(),
     );

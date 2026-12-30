@@ -5,6 +5,7 @@
 An iPhone home for **any agent**. Send a note, a metric, a chart, or a decision to your phone using a small JSON API. Get button taps back through a signed webhook or polling. Bring your own agent, model, scheduler, or scripts: no AI provider account or SDK is required by this app.
 
 - Native iOS navigation, system typography, grouped cards, and automatic light/dark appearance.
+- Optional [Tasks workspace](docs/TASKS.md) for GitHub Issues. Capture, organize and send issues to your configured agents.
 - Server-driven dashboard: text, Markdown, metrics, lists, images, and actions.
 - Reminder pages: an agent publishes Markdown with `POST /pages`, and `POST /notify` can include `pageId` so a tap opens that page.
 - SwiftUI widgets for notes, metrics, charts, and interactive buttons; Lock Screen and StandBy layouts. Up to 100 named items, with independent Content selection on each placed widget.
