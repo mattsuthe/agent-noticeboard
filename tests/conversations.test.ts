@@ -1,12 +1,12 @@
+import { testEnv } from "./helpers/test-env";
 import {
-  env,
   createExecutionContext,
   waitOnExecutionContext,
 } from "cloudflare:test";
 import { beforeAll, expect, it } from "vitest";
 import worker from "../relay/src/index";
 import { Conversation } from "../shared/conversations";
-const e = env as any;
+const e = testEnv();
 const bot = { authorization: "Bearer test-bot-token" };
 async function call(
   path: string,

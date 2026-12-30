@@ -6,12 +6,13 @@ import { Task } from "../../../shared/tasks";
 import { Agent } from "../../../shared/task-agents";
 import { request } from "../relay";
 import { RelayError } from "../http";
-import { colors, styles as s } from "../theme";
+import { colors, useScreenLayout, styles as s } from "../theme";
 import { Tabs, useTaskSend } from "../TaskControls";
 import Markdown from "../Markdown";
 import { taskMarkdown } from "../task-markdown";
 
 export default function TaskDetail() {
+  const layout = useScreenLayout();
   const { id } = useLocalSearchParams<{ id: string }>();
   const [task, setTask] = useState<Task>();
   const [agent, setAgent] = useState("Assistant");
@@ -45,7 +46,7 @@ export default function TaskDetail() {
       setError((e as Error).message);
     } finally { setBusy(false); }
   };
-  return <ScrollView style={s.page} contentContainerStyle={s.content}
+  return <ScrollView style={s.page} contentContainerStyle={[s.content, layout.content]}
     automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled">
     {(!task && !error || busy) && <ActivityIndicator />}
     {!!error && <View>

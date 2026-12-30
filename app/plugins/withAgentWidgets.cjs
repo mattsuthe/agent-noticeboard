@@ -102,6 +102,10 @@ module.exports = function withAgentWidgets(config) {
       path.join(root, "modules/agent-native/ios/AgentShared.swift"),
       path.join(dir, "AgentShared.swift"),
     );
+    fs.copyFileSync(
+      path.join(root, "modules/agent-native/ios/WidgetSelections.swift"),
+      path.join(dir, "WidgetSelections.swift"),
+    );
     const p = c.modResults;
     ensureAppIntentSource(p, root, ios);
     fs.writeFileSync(
@@ -148,7 +152,7 @@ module.exports = function withAgentWidgets(config) {
     p.addBuildPhase([], "PBXResourcesBuildPhase", "Resources", target.uuid);
     const files = p.addPbxGroup([], targetName, targetName);
     p.addToPbxGroup(files.uuid, p.getFirstProject().firstProject.mainGroup);
-    for (const file of ["AgentWidgets.swift", "AgentShared.swift"])
+    for (const file of ["AgentWidgets.swift", "AgentShared.swift", "WidgetSelections.swift"])
       p.addSourceFile(file, { target: target.uuid }, files.uuid);
     const list =
       p.pbxXCConfigurationList()[target.pbxNativeTarget.buildConfigurationList];

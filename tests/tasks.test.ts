@@ -1,4 +1,5 @@
-import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
+import { testEnv } from "./helpers/test-env";
+import { createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { beforeAll, beforeEach, afterEach, expect, it, vi } from "vitest";
 import worker from "../relay/src/index";
 import { taskWebhook } from "../relay/src/task-webhook";
@@ -8,11 +9,11 @@ import { hex } from "../relay/src/security";
 import { TaskAction } from "../shared/task-handoff";
 
 const source = "sample/project";
-const e = { ...env, DB: (env as any).DB, BOT_TOKEN: (env as any).BOT_TOKEN,
+const e = testEnv({
   TASK_SOURCES: JSON.stringify([source]), GITHUB_TOKEN: "fixture",
   GITHUB_WEBHOOK_SECRET: "fixture",
   TASK_AGENT_ROUTES: JSON.stringify([{ area: "Design", name: "Designer", agentId: "design" }]),
-} as any;
+});
 const issue = {
   id: 42, number: 7, title: "Review changes", body: "## Notes", state: "open",
   updated_at: "2026-01-01T12:00:00Z", labels: [{ name: "area:Design" }, { name: "bug" }],
@@ -27,7 +28,7 @@ async function call(path: string, data?: unknown, headers: Record<string, string
   return response;
 }
 beforeAll(async () => {
-  for (const sql of (env as any).TEST_MIGRATION.split(";").filter((s: string) => s.trim()))
+  for (const sql of e.TEST_MIGRATION.split(";").filter((s: string) => s.trim()))
     await e.DB.prepare(sql).run();
 });
 beforeEach(async () => {

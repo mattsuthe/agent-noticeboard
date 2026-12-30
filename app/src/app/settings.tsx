@@ -12,8 +12,9 @@ import Constants from "expo-constants";
 import * as Updates from "expo-updates";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { credentials, pair, registerPush, sync, unpair } from "../relay";
-import { styles as s, colors } from "../theme";
+import { useScreenLayout, styles as s, colors } from "../theme";
 export default function Settings() {
+  const layout = useScreenLayout();
   const [relay, setRelay] = useState(""),
     [code, setCode] = useState(""),
     [device, setDevice] = useState(""),
@@ -64,7 +65,7 @@ export default function Settings() {
     }
   }
   return (
-    <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={s.page} contentContainerStyle={s.content}>
+    <ScrollView contentInsetAdjustmentBehavior="automatic" keyboardShouldPersistTaps="handled" style={s.page} contentContainerStyle={[s.content, layout.content]}>
       <Text style={s.section}>CONNECTION</Text>
       <Text style={s.text}>
         Use the HTTPS relay address and one-time code from any agent connected to your relay.

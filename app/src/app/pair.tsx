@@ -1,9 +1,9 @@
 import { useState } from "react";
-import { Pressable, Text, View } from "react-native";
+import { Pressable, Text, ScrollView } from "react-native";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { useLocalSearchParams, router } from "expo-router";
 import { pair, sync } from "../relay";
-import { styles as s } from "../theme";
+import { useScreenLayout, styles as s } from "../theme";
 export default function Pair() {
   const params = useLocalSearchParams<{ relay?: string; code?: string }>();
   return (
@@ -16,6 +16,7 @@ export default function Pair() {
 }
 // Reset scanned candidates and errors when a new link reaches this open screen.
 function PairForm({ relay, code }: { relay?: string; code?: string }) {
+  const layout = useScreenLayout();
   const [permission, requestPermission] = useCameraPermissions();
   const [candidate, setCandidate] = useState<{
     relay: string;
@@ -50,7 +51,7 @@ function PairForm({ relay, code }: { relay?: string; code?: string }) {
     }
   }
   return (
-    <View style={[s.page, s.content]}>
+    <ScrollView style={s.page} contentContainerStyle={[s.content, layout.content]}>
       <Text style={s.title}>Connect your agent</Text>
       {candidate ? (
         <>
@@ -76,7 +77,7 @@ function PairForm({ relay, code }: { relay?: string; code?: string }) {
         </>
       ) : permission?.granted ? (
         <CameraView
-          style={{ height: 350, borderRadius: 20 }}
+          style={{ height: layout.cameraHeight, borderRadius: 20 }}
           barcodeScannerSettings={{ barcodeTypes: ["qr"] }}
           onBarcodeScanned={(r) => scan(r.data)}
         />
@@ -90,6 +91,6 @@ function PairForm({ relay, code }: { relay?: string; code?: string }) {
         </Pressable>
       )}
       {error !== "" && <Text style={s.error}>{error}</Text>}
-    </View>
+    </ScrollView>
   );
 }

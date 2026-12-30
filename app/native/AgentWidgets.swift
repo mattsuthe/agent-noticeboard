@@ -14,34 +14,6 @@ private func configuredEntry(_ id: String?, kind: String) -> AgentEntry {
  AgentEntry(date: Date(), snapshot: AgentShared.snapshot()?.selecting(id, kind: kind), widgetId: id == "__default__" ? nil : id)
 }
 
-struct CardSelection: AppEntity {
- static var typeDisplayRepresentation: TypeDisplayRepresentation = "Text Card"
- static var defaultQuery = CardSelectionQuery()
- var id: String
- var name: String
- var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
-}
-struct CardSelectionQuery: EntityQuery {
- private func cached() -> [CardSelection] {
-  [CardSelection(id: "__default__", name: "Default Text Card")] + (AgentShared.snapshot()?.widgetInstances ?? [])
-   .filter { $0.kind == "botCard" }.map { CardSelection(id: $0.id, name: $0.name) }
- }
- func entities(for identifiers: [String]) async throws -> [CardSelection] {
-  let items = cached()
-  return identifiers.map { id in items.first { $0.id == id } ?? CardSelection(id: id, name: "Unavailable — choose another") }
- }
- func suggestedEntities() async throws -> [CardSelection] {
-  try? await AgentShared.refresh()
-  return cached()
- }
- func defaultResult() async -> CardSelection? { CardSelection(id: "__default__", name: "Default Text Card") }
-}
-struct SelectCardIntent: WidgetConfigurationIntent {
- static var title: LocalizedStringResource = "Choose Text Card"
- static var description = IntentDescription("Choose the named content this widget displays. Your agent can update it independently.")
- @Parameter(title: "Content") var content: CardSelection?
- init() {}
-}
 struct CardProvider: AppIntentTimelineProvider {
  func placeholder(in context: Context) -> AgentEntry { AgentEntry(date: Date(), snapshot: nil) }
  func snapshot(for configuration: SelectCardIntent, in context: Context) async -> AgentEntry {
@@ -49,38 +21,19 @@ struct CardProvider: AppIntentTimelineProvider {
  }
  func timeline(for configuration: SelectCardIntent, in context: Context) async -> Timeline<AgentEntry> {
   try? await AgentShared.refresh()
-  return Timeline(entries: [configuredEntry(configuration.content?.id, kind: "botCard")], policy: .after(Date().addingTimeInterval(1800)))
+  let entry = configuredEntry(configuration.content?.id, kind: "botCard")
+  var entries = [entry]
+  if let meeting = entry.snapshot?.widgets.botCard.meetingBrief?.nextMeeting {
+   for boundary in [meetingDate(meeting.start), meetingDate(meeting.end)] where boundary > entry.date {
+    var transition = entry
+    transition.date = boundary
+    entries.append(transition)
+   }
+  }
+  return Timeline(entries: entries, policy: .after(entry.date.addingTimeInterval(1800)))
  }
 }
 
-struct MetricSelection: AppEntity {
- static var typeDisplayRepresentation: TypeDisplayRepresentation = "Metric"
- static var defaultQuery = MetricSelectionQuery()
- var id: String
- var name: String
- var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
-}
-struct MetricSelectionQuery: EntityQuery {
- private func cached() -> [MetricSelection] {
-  [MetricSelection(id: "__default__", name: "Default Metric")] + (AgentShared.snapshot()?.widgetInstances ?? [])
-   .filter { $0.kind == "metric" }.map { MetricSelection(id: $0.id, name: $0.name) }
- }
- func entities(for identifiers: [String]) async throws -> [MetricSelection] {
-  let items = cached()
-  return identifiers.map { id in items.first { $0.id == id } ?? MetricSelection(id: id, name: "Unavailable — choose another") }
- }
- func suggestedEntities() async throws -> [MetricSelection] {
-  try? await AgentShared.refresh()
-  return cached()
- }
- func defaultResult() async -> MetricSelection? { MetricSelection(id: "__default__", name: "Default Metric") }
-}
-struct SelectMetricIntent: WidgetConfigurationIntent {
- static var title: LocalizedStringResource = "Choose Metric"
- static var description = IntentDescription("Choose the named content this widget displays. Your agent can update it independently.")
- @Parameter(title: "Content") var content: MetricSelection?
- init() {}
-}
 struct MetricProvider: AppIntentTimelineProvider {
  func placeholder(in context: Context) -> AgentEntry { AgentEntry(date: Date(), snapshot: nil) }
  func snapshot(for configuration: SelectMetricIntent, in context: Context) async -> AgentEntry {
@@ -92,34 +45,6 @@ struct MetricProvider: AppIntentTimelineProvider {
  }
 }
 
-struct ChartSelection: AppEntity {
- static var typeDisplayRepresentation: TypeDisplayRepresentation = "Chart"
- static var defaultQuery = ChartSelectionQuery()
- var id: String
- var name: String
- var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
-}
-struct ChartSelectionQuery: EntityQuery {
- private func cached() -> [ChartSelection] {
-  [ChartSelection(id: "__default__", name: "Default Chart")] + (AgentShared.snapshot()?.widgetInstances ?? [])
-   .filter { $0.kind == "chart" }.map { ChartSelection(id: $0.id, name: $0.name) }
- }
- func entities(for identifiers: [String]) async throws -> [ChartSelection] {
-  let items = cached()
-  return identifiers.map { id in items.first { $0.id == id } ?? ChartSelection(id: id, name: "Unavailable — choose another") }
- }
- func suggestedEntities() async throws -> [ChartSelection] {
-  try? await AgentShared.refresh()
-  return cached()
- }
- func defaultResult() async -> ChartSelection? { ChartSelection(id: "__default__", name: "Default Chart") }
-}
-struct SelectChartIntent: WidgetConfigurationIntent {
- static var title: LocalizedStringResource = "Choose Chart"
- static var description = IntentDescription("Choose the named content this widget displays. Your agent can update it independently.")
- @Parameter(title: "Content") var content: ChartSelection?
- init() {}
-}
 struct ChartProvider: AppIntentTimelineProvider {
  func placeholder(in context: Context) -> AgentEntry { AgentEntry(date: Date(), snapshot: nil) }
  func snapshot(for configuration: SelectChartIntent, in context: Context) async -> AgentEntry {
@@ -131,34 +56,6 @@ struct ChartProvider: AppIntentTimelineProvider {
  }
 }
 
-struct GridSelection: AppEntity {
- static var typeDisplayRepresentation: TypeDisplayRepresentation = "Button Grid"
- static var defaultQuery = GridSelectionQuery()
- var id: String
- var name: String
- var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
-}
-struct GridSelectionQuery: EntityQuery {
- private func cached() -> [GridSelection] {
-  [GridSelection(id: "__default__", name: "Default Button Grid")] + (AgentShared.snapshot()?.widgetInstances ?? [])
-   .filter { $0.kind == "buttonGrid" }.map { GridSelection(id: $0.id, name: $0.name) }
- }
- func entities(for identifiers: [String]) async throws -> [GridSelection] {
-  let items = cached()
-  return identifiers.map { id in items.first { $0.id == id } ?? GridSelection(id: id, name: "Unavailable — choose another") }
- }
- func suggestedEntities() async throws -> [GridSelection] {
-  try? await AgentShared.refresh()
-  return cached()
- }
- func defaultResult() async -> GridSelection? { GridSelection(id: "__default__", name: "Default Button Grid") }
-}
-struct SelectGridIntent: WidgetConfigurationIntent {
- static var title: LocalizedStringResource = "Choose Button Grid"
- static var description = IntentDescription("Choose the named content this widget displays. Your agent can update it independently.")
- @Parameter(title: "Content") var content: GridSelection?
- init() {}
-}
 struct GridProvider: AppIntentTimelineProvider {
  func placeholder(in context: Context) -> AgentEntry { AgentEntry(date: Date(), snapshot: nil) }
  func snapshot(for configuration: SelectGridIntent, in context: Context) async -> AgentEntry {
@@ -258,6 +155,11 @@ struct AgentWidgetView: View {
  }
  @ViewBuilder private func botCard(_ card: AgentCard) -> some View {
   switch family {
+  case .systemLarge where card.meetingBrief != nil:
+   if let brief = card.meetingBrief {
+    MeetingBriefView(brief: brief, start: meetingDate(brief.nextMeeting.start),
+                     now: entry.date)
+   }
   case .accessoryInline:
    Text(card.title).lineLimit(1)
   case .accessoryCircular:
@@ -351,6 +253,109 @@ struct AgentWidgetView: View {
   return formatter.date(from: value) ?? entry.date
  }
 }
+private struct MeetingBriefView: View {
+ let brief: AgentMeetingBrief
+ let start: Date
+ let now: Date
+
+ private var meeting: AgentMeetingBrief.Meeting { brief.nextMeeting }
+ private var people: String {
+  meeting.attendees.map { person in
+   person.name + (person.role.map { " · " + $0 } ?? "")
+  }.joined(separator: ", ")
+ }
+
+ var body: some View {
+  GeometryReader { proxy in
+   HStack(alignment: .top, spacing: 10) {
+    schedule.frame(width: proxy.size.width * 0.34)
+    Divider()
+    VStack(alignment: .leading, spacing: 5) {
+     HStack(spacing: 4) {
+      Text("NEXT MEETING").font(.caption2.bold()).foregroundStyle(.secondary)
+      Spacer(minLength: 0)
+      Group {
+       if start > now {
+        Text(timerInterval: now...start, countsDown: true).monospacedDigit().frame(maxWidth: 65)
+       } else {
+        Text(now < meetingDate(meeting.end) ? "Now" : "Ended")
+       }
+      }
+      .font(.caption2.bold()).padding(.horizontal, 6).padding(.vertical, 3)
+      .background(.primary.opacity(0.09), in: Capsule())
+     }
+     Text(meeting.title).font(.headline).lineLimit(2).layoutPriority(1)
+     Text(meeting.timeRange).font(.caption.weight(.medium))
+     if !people.isEmpty { Text(people).foregroundStyle(.secondary).lineLimit(1) }
+     if !meeting.statusTags.isEmpty {
+      Text(meeting.statusTags.joined(separator: "  ·  ")).fontWeight(.semibold)
+     }
+     Divider()
+     notes("Cover Today", brief.coverToday)
+     notes("Decisions", brief.decisions)
+     notes("Open Promises", brief.openPromises)
+     notes("After This", brief.afterThis)
+    }
+    .frame(maxWidth: .infinity, alignment: .leading)
+   }
+   .font(.caption2).lineLimit(1).minimumScaleFactor(0.8)
+  }
+ }
+ @ViewBuilder private func notes(_ title: String, _ items: [String]) -> some View {
+  if !items.isEmpty {
+   VStack(alignment: .leading, spacing: 1) {
+    Text(title).fontWeight(.semibold)
+    Text(items.joined(separator: " • ")).foregroundStyle(.secondary).lineLimit(1)
+   }
+  }
+ }
+
+ private var schedule: some View {
+  let hour = Calendar.current.dateInterval(of: .hour, for: start)?.start ?? start
+  let timed = brief.events.map { (start: meetingDate($0.start), event: $0) }
+   .sorted { $0.start < $1.start }
+  return VStack(alignment: .leading, spacing: 3) {
+   Text(brief.dayLabel).font(.subheadline.bold())
+   Text(brief.date).monospacedDigit().foregroundStyle(.secondary)
+   if brief.allDayCount > 0 { Text("\(brief.allDayCount) all day").fontWeight(.medium) }
+   ForEach(-2...2, id: \.self) { offset in
+    let slot = hour.addingTimeInterval(Double(offset) * 3600)
+    let events = timed.filter { $0.start >= slot && $0.start < slot.addingTimeInterval(3600) }
+    hourRow(slot, current: offset == 0, events: events.map(\.event))
+   }
+  }
+ }
+ private func hourRow(_ hour: Date, current: Bool, events: [AgentMeetingBrief.Event]) -> some View {
+  let next = events.first { $0.isNext == true || meetingDate($0.start) == start }
+  let title = current ? meeting.title : events.first?.title
+  let extra = events.count - (current && next == nil ? 0 : 1)
+  return HStack(spacing: 5) {
+   Capsule().fill(current ? Color(uiColor: .systemBackground) : Color(hex: events.first?.color ?? "#858585"))
+    .opacity(title == nil ? 0.2 : 1).frame(width: 3)
+   VStack(alignment: .leading, spacing: 1) {
+    HStack(spacing: 2) {
+     Text(hour, style: .time).monospacedDigit()
+     if extra > 0 { Text("+\(extra)") }
+    }
+    .opacity(0.8)
+    if let title { Text(title).fontWeight(.semibold).lineLimit(2) }
+   }
+  }
+  .padding(4).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+  .foregroundStyle(current ? Color(uiColor: .systemBackground) : Color.primary)
+  .background(current ? Color.primary : Color.clear, in: RoundedRectangle(cornerRadius: 7))
+ }
+}
+
+private func meetingDate(_ value: String) -> Date {
+ let formatter = ISO8601DateFormatter()
+ // ISO permits minute precision. Foundation's internet date parser requires seconds.
+ let value = value.replacingOccurrences(of: #"(T\d\d:\d\d)(?=Z|[+-])"#, with: "$1:00", options: .regularExpression)
+ if let date = formatter.date(from: value) { return date }
+ formatter.formatOptions.insert(.withFractionalSeconds)
+ return formatter.date(from: value) ?? .distantPast
+}
+
 struct AgentChartView: View {
  var chart: AgentChart
  var family: WidgetFamily
@@ -456,14 +461,15 @@ private func agentTimer(_ end: Double, _ font: Font) -> some View {
 }
 private func agentButtonColors(_ style: String?) -> (background: Color, foreground: Color) {
  switch style {
- case "primary": return (Color.accentColor, Color.white)
+ case "primary": return (Color.primary, Color(uiColor: .systemBackground))
  case "destructive": return (Color(hex: "#C4473A"), .white)
  default: return (Color(uiColor: .tertiarySystemFill), Color.primary)
  }
 }
 extension Color {
  init(hex: String) {
-  let n = UInt64(hex.dropFirst(), radix: 16) ?? 0x92EDB9
+  if ["#72E4B4", "#686868"].contains(hex.uppercased()) { self = .primary; return }
+  let n = UInt64(hex.dropFirst(), radix: 16) ?? 0x686868
   self.init(red: Double((n >> 16) & 255) / 255, green: Double((n >> 8) & 255) / 255, blue: Double(n & 255) / 255)
  }
 }
@@ -505,7 +511,7 @@ struct ButtonGridWidget: Widget {
 }
 struct AgentProgressBar: View {
  var value: Double
- var tint: Color = Color.accentColor
+ var tint: Color = Color.primary
  private var fraction: Double { min(max(value, 0), 1) }
  var body: some View {
   Capsule()
@@ -531,7 +537,7 @@ struct AgentActivityLockScreen: View {
     Text(agentPercent(state.progress)).font(.subheadline.weight(.bold).monospacedDigit())
    }
    Text(state.status).font(.subheadline).foregroundStyle(.secondary).lineLimit(2)
-   AgentProgressBar(value: state.progress, tint: dimmed ? .white : Color.accentColor)
+   AgentProgressBar(value: state.progress, tint: dimmed ? .white : Color.primary)
    if let end = state.endTime {
     HStack(spacing: 6) {
      Text("Remaining").font(.caption).foregroundStyle(.secondary)
@@ -577,7 +583,7 @@ struct AgentLiveActivity: Widget {
    } minimal: {
     Gauge(value: min(max(context.state.progress, 0), 1)) { EmptyView() }
      .gaugeStyle(.accessoryCircularCapacity)
-     .tint(Color.accentColor)
+     .tint(Color.primary)
    }
   }
  }

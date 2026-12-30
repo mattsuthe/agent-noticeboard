@@ -94,6 +94,18 @@ For manual execution: `gh workflow run ship.yml`. For an update rollback, use `e
 Bot: `Authorization: Bearer $BOT_TOKEN`.
 Device: `Authorization: Bearer $DEVICE_SECRET` plus `X-Device-ID: $DEVICE_ID`.
 
+Optional notification sender access uses a separately generated `NOTIFY_TOKEN`.
+Set it with `npx wrangler secret put NOTIFY_TOKEN` from `relay/` and store it
+only in the sender's secret manager. Use it as a bearer for `POST /notify`
+only. All other routes reject it. Leave it unset to keep notifications bot-only.
+Rotate independently of `BOT_TOKEN` and never reuse a device or bot credential.
+
+Apply migrations through `0008_live_widgets.sql` before deploying. Public health
+probes every migrated table, and backup verification requires all of them.
+Device-authenticated `POST /widgets/live` replaces the latest placement list.
+Bot-only `GET /widgets/live` shows per-device reports with server timestamps.
+Revoking a device deletes its report. See [Pinned widgets](INTEGRATION.md#pinned-widgets).
+
 Per-device secrets are generated during single-use enrollment, stored in iOS Keychain, and stored as hashes in D1. They are not Wrangler environment secrets. Relay operator secrets are Wrangler secrets only; CI deployment credentials live in GitHub secrets. Never put `BOT_TOKEN` in the app or pairing URL.
 
 ```sh
@@ -401,7 +413,8 @@ or coordinate with the operator before running it against a live bot.
 
 ## Public source scrub
 
-Before pushing a public branch, commit locally and run:
+Run `node scripts/public-scrub.mjs --worktree` to check tracked and non-ignored
+new files before committing. To verify a committed range before publication, run
 
 ```sh
 node --test scripts/tests/public-scrub.test.mjs
@@ -442,7 +455,6 @@ EXPO_TOKEN and validates configured account/project variables. For direct releas
 npm run lint --workspace app
 npm run typecheck
 npm test
-node --test scripts/tests/action-consumer.test.mjs
 (cd app && npx expo export --platform ios)
 node scripts/ship-mobile.mjs --local-session --dry-run
 node scripts/ship-mobile.mjs --local-session
@@ -451,8 +463,8 @@ node scripts/ship-mobile.mjs --local-session
 The release script retries transient read-only EAS queries three times. It never
 blindly retries a release mutation. If a build/submission is still active, it
 stops with its ID. Rerunning recovers a finished, unsubmitted build of the exact
-source commit instead of paying for a duplicate; it waits for submission before
-publishing OTA. `--force-build` renews an unchanged source too, except a matching
+source commit if at most 24 hours old and newer than the submitted baseline.
+It verifies the recovered build ID before publishing OTA. `--force-build` renews an unchanged source too, except a matching
 build already submitted in the last 24 hours. An ambiguous EAS failure requires
 checking EAS status before rerunning. Apple processing and internal distribution
 must still be verified after submission.

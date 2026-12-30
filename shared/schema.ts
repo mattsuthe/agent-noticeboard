@@ -58,11 +58,42 @@ export const Block = z.discriminatedUnion("type", [
 export const PageId = z
   .string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/);
+const meetingTime = z.iso.datetime({ offset: true });
+const meetingFields = {
+  title: z.string().trim().min(1).max(200),
+  start: meetingTime,
+  end: meetingTime,
+};
+const chronological = ({ start, end }: { start: string; end: string }) =>
+  Date.parse(end) > Date.parse(start);
+const meetingNotes = z.array(z.string().trim().min(1).max(300)).max(16);
+export const MeetingBrief = z.strictObject({
+  dayLabel: z.string().trim().min(1).max(32),
+  date: z.iso.date(),
+  allDayCount: z.number().int().min(0).max(999),
+  events: z.array(z.strictObject({
+    ...meetingFields, color, isNext: z.boolean().optional(),
+  }).refine(chronological, "End must follow start")).max(64),
+  nextMeeting: z.strictObject({
+    ...meetingFields,
+    timeRange: z.string().trim().min(1).max(80),
+    attendees: z.array(z.strictObject({
+      name: z.string().trim().min(1).max(100),
+      role: z.string().trim().min(1).max(100).optional(),
+    })).max(64),
+    statusTags: z.array(z.string().trim().min(1).max(40)).max(12),
+  }).refine(chronological, "End must follow start"),
+  coverToday: meetingNotes,
+  decisions: meetingNotes,
+  openPromises: meetingNotes,
+  afterThis: meetingNotes,
+});
 export const BotCard = z
   .object({
     title: z.string().max(200),
     body: text,
     timestamp: z.iso.datetime(),
+    meetingBrief: MeetingBrief.optional(),
     pageId: PageId.optional(),
   })
   .strict();
@@ -99,6 +130,14 @@ export const Chart = z
   .strict();
 // Named widget content is separate from the four backwards-compatible defaults.
 export const WidgetKind = z.enum(["botCard", "metric", "chart", "buttonGrid"]);
+export const LiveWidgets = z.strictObject({
+  widgets: z.array(z.strictObject({
+    kind: WidgetKind,
+    family: z.enum(["systemSmall", "systemMedium", "systemLarge", "systemExtraLarge",
+      "accessoryInline", "accessoryCircular", "accessoryRectangular"]),
+    widgetId: PageId.optional(),
+  })).max(256),
+});
 export const WidgetInstanceWrite = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("botCard"), data: BotCard }).strict(),
   z.object({ kind: z.literal("metric"), data: Metric }).strict(),

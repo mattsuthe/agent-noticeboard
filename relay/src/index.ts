@@ -1,3 +1,4 @@
+import { authorize, authenticateDevice, HttpError } from "./route-auth";
 import { taskRequest } from "./tasks";
 import { syncTasks } from "./task-store";
 import { TaskError } from "./github";
@@ -7,6 +8,7 @@ import { threadForReport, threadById, readThread, submitMessage, acknowledge, re
 import { z } from "zod";
 import { health, writeBudget } from "./reliability";
 import {
+  LiveWidgets,
   Action,
   ActivityContent,
   Content,
@@ -24,19 +26,11 @@ import {
 import { generatedWidgetPage, withWidgetPages, namedWidgetPages } from "./widget-pages";
 import { reportFeedback, feedbackContextForPage } from "./feedback";
 import { widgetCatalog } from "./widget-catalog";
-import { equal, hash, mergePatch, secret } from "./security";
+import { hash, mergePatch, secret } from "./security";
 import { drain, jobStatement } from "./outbox";
 import type { Device, Env, Push } from "./types";
 const json = (data: unknown, status = 200) =>
   Response.json(data, { status, headers: { "cache-control": "no-store" } });
-class HttpError extends Error {
-  constructor(
-    public status: number,
-    message: string,
-  ) {
-    super(message);
-  }
-}
 const fail = (status: number, message: string): never => {
   throw new HttpError(status, message);
 };
@@ -48,42 +42,6 @@ async function body(req: Request) {
   } catch {
     fail(400, "Invalid JSON");
   }
-}
-async function isBot(req: Request, env: Env) {
-  return (
-    !!env.BOT_TOKEN &&
-    (await equal(
-      req.headers.get("authorization") ?? "",
-      `Bearer ${env.BOT_TOKEN}`,
-    ))
-  );
-}
-async function bot(req: Request, env: Env) {
-  if (!(await isBot(req, env))) fail(401, "Unauthorized");
-}
-async function device(req: Request, env: Env) {
-  const id = req.headers.get("x-device-id") ?? "";
-  const row = await env.DB.prepare("SELECT * FROM devices WHERE id=?")
-    .bind(id)
-    .first<Device>();
-  const token = (req.headers.get("authorization") ?? "").replace(
-    /^Bearer /,
-    "",
-  );
-  if (!row || !(await equal(await hash(token), row.secret_hash)))
-    fail(401, "Unauthorized");
-  return row!;
-}
-async function reader(req: Request, env: Env) {
-  if (
-    env.BOT_TOKEN &&
-    (await equal(
-      req.headers.get("authorization") ?? "",
-      `Bearer ${env.BOT_TOKEN}`,
-    ))
-  )
-    await bot(req, env);
-  else await device(req, env);
 }
 type PageRow = {
   id: string;
@@ -211,25 +169,22 @@ async function handle(
 ): Promise<Response> {
   const path = new URL(req.url).pathname;
   const method = req.method;
+  const { principal, device } = await authorize(req, env);
   if (path === "/health" && method === "GET") {
     const detailed = new URL(req.url).searchParams.get("details") === "1";
-    if (detailed) await bot(req, env);
     return health(env, detailed);
   }
   if (path === "/tasks/webhook" && method === "POST") return json(await taskWebhook(req, env));
   // Authenticated writes only: unknown clients cannot consume another principal's budget.
   // Pairing has its own per-IP budget; token registration must remain available.
   if ((method === "POST" || method === "DELETE" || method === "PATCH") && path !== "/register") {
-    const botRequest = await isBot(req, env);
-    const principal = botRequest ? "bot" : (await device(req, env)).id;
     const push = path === "/notify" || path === "/activity";
-    const retryAfter = await writeBudget(env, `${principal}:${push ? "push" : "data"}`, botRequest && !push ? 240 : 60);
+    const retryAfter = await writeBudget(env, `${principal}:${push ? "push" : "data"}`, principal === "bot" && !push ? 240 : 60);
     if (retryAfter) return Response.json({ error: "Too many writes; retry after the indicated delay" }, {
       status: 429, headers: { "retry-after": String(retryAfter), "cache-control": "no-store" },
     });
   }
   if (path === "/tasks" || path.startsWith("/tasks/")) {
-    const principal = await isBot(req, env) ? "bot" : (await device(req, env)).id;
     const result = await taskRequest(env, principal, method, path, req.body ? await body(req) : {});
     if ("results" in result && result.results.length && result.results.every(r => r.error)) {
       const first = result.results[0];
@@ -285,7 +240,7 @@ async function handle(
     // App, extension and ActivityKit can rotate tokens concurrently. CAS prevents
     // one registration from dropping another source's newly registered token.
     for (let attempt = 0; attempt < 5; attempt++) {
-      const d = await device(req, env);
+      const d = attempt === 0 && device ? device : await authenticateDevice(req, env);
       const tokens = Tokens.parse({ ...JSON.parse(d.tokens), ...input.tokens });
       if (input.tokens?.activities) {
         const map = new Map<string, { id: string; token: string }>(
@@ -306,72 +261,91 @@ async function handle(
       .string()
       .regex(/^[a-f0-9]{64}$/)
       .parse(path.slice("/conversations/".length));
-    const asBot = !!env.BOT_TOKEN && await equal(req.headers.get("authorization") ?? "", `Bearer ${env.BOT_TOKEN}`);
-    const owner = asBot ? undefined : (await device(req, env)).id;
+    const owner = device?.id;
     const thread = await threadById(env, id, owner);
     if (!thread) fail(404, "Conversation not found");
     return json({ thread: await readThread(env, thread!) });
   }
   if (path === "/conversations" && method === "GET") {
-    const d = await device(req, env);
     const params = new URL(req.url).searchParams;
     const pageId = PageId.parse(params.get("pageId"));
     const version = z.iso.datetime().parse(params.get("version"));
-    const thread = await threadForReport(env, d.id, pageId, version);
+    const thread = await threadForReport(env, principal, pageId, version);
     return json({ thread: thread ? await readThread(env, thread) : null });
   }
   if (path === "/messages" && method === "POST") {
-    const d = await device(req, env);
     const response = await submitMessage(
       env,
-      d.id,
+      principal,
       MessageSubmission.parse(await body(req)),
     );
     ctx.waitUntil(drain(env));
     return json(response.body, response.status);
   }
   if (path === "/state" && method === "GET") {
-    await reader(req, env);
     const current = await state(env);
     // Pre-widget-link template builds strictly validate the default widgets.
     // Only upgraded clients opt into generated links and the named catalog.
-    if (new URL(req.url).searchParams.get("widgets") !== "1") return json(current);
-    const snapshot = await withWidgetPages(env, current);
-    return json({ ...snapshot, widgetInstances: (await namedWidgetPages(env, await widgetCatalog(env))).map(({ agentId: _agentId, ...item }) => item) });
+    const params = new URL(req.url).searchParams;
+    const includeWidgets = params.get("widgets") === "1";
+    const hideBrief = device && params.get("brief") !== "1";
+    const snapshot = includeWidgets ? await withWidgetPages(env, current) : current;
+    // Generate immutable pages from the full cards before filtering older device responses.
+    if (hideBrief) delete snapshot.widgets.botCard.meetingBrief;
+    if (!includeWidgets) return json(snapshot);
+    const named = await namedWidgetPages(env, await widgetCatalog(env));
+    const widgetInstances = named.map(({ agentId: _agentId, ...item }) => {
+      if (hideBrief && item.kind === "botCard" && "meetingBrief" in item.data)
+        delete item.data.meetingBrief;
+      return item;
+    });
+    return json({ ...snapshot, widgetInstances });
+  }
+  if (path === "/widgets/live" && method === "POST") {
+    const { widgets } = LiveWidgets.parse(await body(req));
+    const reportedAt = new Date().toISOString();
+    await env.DB.prepare(
+      "INSERT INTO live_widgets(device_id,widgets,reported_at) VALUES(?,?,?) ON CONFLICT(device_id) DO UPDATE SET widgets=excluded.widgets,reported_at=excluded.reported_at",
+    ).bind(principal, JSON.stringify(widgets), reportedAt).run();
+    return json({ reportedAt });
+  }
+  if (path === "/widgets/live" && method === "GET") {
+    const { results } = await env.DB.prepare(
+      "SELECT device_id,widgets,reported_at FROM live_widgets ORDER BY reported_at DESC",
+    ).all<{ device_id: string; widgets: string; reported_at: string }>();
+    return json({ devices: results.map(row => ({
+      deviceId: row.device_id, widgets: JSON.parse(row.widgets), reportedAt: row.reported_at,
+    })) });
   }
   if (path === "/widgets" && method === "GET") {
-    await reader(req, env);
     return json({ widgets: await namedWidgetPages(env, await widgetCatalog(env)) });
   }
   if (path === "/feedback" && method === "POST") {
-    const d = await device(req, env);
-    const result = await reportFeedback(env, d.id, FeedbackRequest.parse(await body(req)));
+    const result = await reportFeedback(env, principal, FeedbackRequest.parse(await body(req)));
     ctx.waitUntil(drain(env));
     return json(result.body, result.status);
   }
   if (path === "/action" && method === "POST") {
-    const d = await device(req, env);
     const input = Action.parse(await body(req));
     if (input.actionId === "task-send-to-agent") fail(400, "Use the task send route");
-    const payload = { ...input, deviceId: d.id };
+    const payload = { ...input, deviceId: principal };
     const stamp = new Date().toISOString();
     const insert = env.DB.prepare(
       "INSERT OR IGNORE INTO actions(id,device_id,payload,created_at) VALUES(?,?,?,?)",
-    ).bind(input.id, d.id, JSON.stringify(payload), stamp);
-    const eventId = `${d.id}:${input.id}`;
+    ).bind(input.id, principal, JSON.stringify(payload), stamp);
+    const eventId = `${principal}:${input.id}`;
     const statements = [insert];
     if (env.WEBHOOK_URL && env.WEBHOOK_SECRET)
       statements.push(
         env.DB.prepare(
           "INSERT OR IGNORE INTO outbox(id,kind,device_id,payload,available_at,created_at) VALUES(?,'webhook',?,?,?,?)",
-        ).bind(eventId, d.id, JSON.stringify(payload), Date.now(), Date.now()),
+        ).bind(eventId, principal, JSON.stringify(payload), Date.now(), Date.now()),
       );
     await env.DB.batch(statements);
     ctx.waitUntil(drain(env));
     return json({ accepted: true, id: input.id }, 202);
   }
   if (path === "/pages" && method === "GET") {
-    await reader(req, env);
     const { results } = await env.DB.prepare(
       "SELECT id,title,markdown,keep_until,updated_at FROM pages WHERE keep_until IS NULL OR keep_until>=? ORDER BY updated_at DESC",
     )
@@ -380,14 +354,12 @@ async function handle(
     return json({ pages: results.map(storedPage) });
   }
   if (path.startsWith("/pages/") && method === "GET") {
-    await reader(req, env);
     const id = routePageId(path);
     const row = id ? await visiblePage(env, id) : null;
     if (!row) fail(404, "Page not found");
     return json(new URL(req.url).searchParams.get("feedback") === "1"
       ? { ...storedPage(row!), feedbackContext: await feedbackContextForPage(env, row!.id) } : storedPage(row!));
   }
-  await bot(req, env);
   if (path === "/messages/ack" && method === "POST") {
     const response = await acknowledge(
       env,

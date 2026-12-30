@@ -1,3 +1,4 @@
+import { reportLiveWidgets } from "./live-widgets";
 import * as SecureStore from "expo-secure-store";
 import * as Notifications from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -90,12 +91,13 @@ export function sync(): Promise<AppState> {
 async function syncOnce(): Promise<AppState> {
   const auth = await credentials();
   if (!auth) throw new Error("Pair your iPhone in Settings.");
-  const state = State.parse(await requestWith(auth, "/state?widgets=1"));
+  const state = State.parse(await requestWith(auth, "/state?widgets=1&brief=1"));
   const current = await credentials();
   if (!current || cacheKey(current, "state") !== cacheKey(auth, "state")) throw new Error("Pairing changed. Refresh again.");
   await AgentNative.saveState(JSON.stringify(state));
   await AsyncStorage.setItem(cacheKey(auth, "state"), JSON.stringify(state));
   await AsyncStorage.setItem("agent-last-sync", new Date().toISOString());
+  void reportLiveWidgets(payload => requestWith(auth, "/widgets/live", "POST", payload)).catch(() => {});
   return state;
 }
 export async function cached(): Promise<AppState | null> {

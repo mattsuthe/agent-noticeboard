@@ -9,6 +9,4 @@ export function startsSwipe(dx: number, dy: number) {
   return dx > 12 && dx > Math.abs(dy) * 2;
 }
 
-export function taskInsets(width: number) {
-  return width < 375 ? 12 : 20;
-}
+export { contentInset as taskInsets } from "./layout";

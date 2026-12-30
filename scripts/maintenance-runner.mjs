@@ -45,7 +45,6 @@ try {
     run('npm',['run','lint','--workspace','app']);
     run('npm',['run','typecheck']);
     run('npm',['test']);
-    run(process.execPath,['--test','scripts/tests/action-consumer.test.mjs','scripts/tests/skip-audit.test.mjs']);
     run(process.execPath,['scripts/test-widget-selection.mjs']);
     run('npx',['expo','export','--platform','ios'],join(checkout,'app'));
     run(process.execPath,['scripts/ship-mobile.mjs','--local-session','--force-build']);

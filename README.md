@@ -36,6 +36,40 @@ Use this repository as a template, then give your agent:
 
 Deployments are disabled until you explicitly set `DEPLOY_ENABLED=true` in your GitHub repository variables. Never add private keys, pairing codes, device tokens, or personal dashboard content to this public project.
 
+## Calendar and next meeting
+
+Large Bot Cards show a timeline beside the next meeting and its
+agenda. Smaller cards use the title and body. Publish a page named `review`
+first, then send this example to `POST /widget` after installing the new binary.
+[Integration details](docs/INTEGRATION.md#calendar-and-next-meeting) cover time
+zones, selections and refresh behavior.
+
+```json
+{
+  "kind": "botCard",
+  "data": {
+    "title": "Project review",
+    "body": "Review the prototype and choose a launch date.",
+    "timestamp": "2026-12-15T09:00:00Z",
+    "pageId": "review",
+    "meetingBrief": {
+      "dayLabel": "Tuesday", "date": "2026-12-15", "allDayCount": 0,
+      "events": [
+        {"title":"Project review","start":"2026-12-15T10:00:00Z","end":"2026-12-15T10:30:00Z","color":"#858585","isNext":true},
+        {"title":"Planning","start":"2026-12-15T11:00:00Z","end":"2026-12-15T11:45:00Z","color":"#656565"}
+      ],
+      "nextMeeting": {
+        "title":"Project review","start":"2026-12-15T10:00:00Z","end":"2026-12-15T10:30:00Z",
+        "timeRange":"10:00–10:30 UTC","attendees":[{"name":"Design lead","role":"Host"}],
+        "statusTags":["Agenda ready"]
+      },
+      "coverToday":["Prototype feedback"], "decisions":["Launch date"],
+      "openPromises":["Share test results"], "afterThis":["Planning at 11"]
+    }
+  }
+}
+```
+
 ## Contribute
 
 Use Node 24 and `npm ci`. Run `npm run typecheck`, `npm run lint --workspace app`, and `npm test`. Native changes require hosted native verification and a new binary. Open a pull request with the behavior change and validation evidence. See [CONTRIBUTING.md](CONTRIBUTING.md).

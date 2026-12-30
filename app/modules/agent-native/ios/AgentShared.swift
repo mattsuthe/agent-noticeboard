@@ -13,7 +13,24 @@ struct AgentActivityAttributes: ActivityAttributes {
  var activityId: String
 }
 struct AgentCredential: Codable { var relay: String; var deviceId: String; var secret: String }
-struct AgentCard: Codable { var title: String; var body: String; var timestamp: String; var pageId: String? = nil }
+struct AgentCard: Codable { var title: String; var body: String; var timestamp: String; var pageId: String? = nil; var meetingBrief: AgentMeetingBrief? = nil }
+struct AgentMeetingBrief: Codable {
+ struct Event: Codable {
+  var title, start, end, color: String
+  var isNext: Bool?
+ }
+ struct Attendee: Codable { var name: String; var role: String? }
+ struct Meeting: Codable {
+  var title, start, end, timeRange: String
+  var attendees: [Attendee]
+  var statusTags: [String]
+ }
+ var dayLabel, date: String
+ var allDayCount: Int
+ var events: [Event]
+ var nextMeeting: Meeting
+ var coverToday, decisions, openPromises, afterThis: [String]
+}
 struct AgentMetric: Codable { var label: String; var value: String; var delta: String?; var color: String; var pageId: String? = nil }
 struct AgentChartPoint: Codable, Hashable { var label: String; var value: Double }
 struct AgentChart: Codable {
@@ -23,7 +40,7 @@ struct AgentChart: Codable {
  var color: String
  var points: [AgentChartPoint]
  var pageId: String? = nil
- static let placeholder=AgentChart(title:"Chart",unit:"",target:nil,color:"#72E4B4",points:[])
+ static let placeholder=AgentChart(title:"Chart",unit:"",target:nil,color:"#686868",points:[])
 }
 struct AgentButton: Codable, Identifiable { var id: String; var label: String; var style: String? }
 struct AgentGrid: Codable { var prompt: String?; var buttons: [AgentButton] }
@@ -117,7 +134,7 @@ public enum AgentShared {
    return AgentActionChoice(id:button.id,label:button.label)
   }
  }
- static func refresh() async throws { let data=try await request("/state?widgets=1");try save(data);try await flushActions();try await registerCachedWidgetToken() }
+ static func refresh() async throws { let data=try await request("/state?widgets=1&brief=1");try save(data);try await flushActions();try await registerCachedWidgetToken() }
  static func register(_ tokens:[String:Any]) async throws { _=try await request("/register",body:["tokens":tokens]) }
  static func registerCachedWidgetToken() async throws { if let token=defaults.string(forKey:"widgetPushToken") { try await register(["widget":token]) } }
  static func sendAction(_ id:String, widgetId:String? = nil) async throws {
