@@ -13,7 +13,7 @@ import Markdown from "../Markdown";
 import * as Notifications from "expo-notifications";
 import { type AppState, type UIBlock } from "../../../shared/schema";
 import { action, cached, credentials, sync } from "../relay";
-import { styles as s, colors } from "../theme";
+import { useScreenLayout, styles as s, colors } from "../theme";
 function BlockView({
   block,
   onAction,
@@ -83,6 +83,7 @@ function BlockView({
   }
 }
 export default function Home() {
+  const layout = useScreenLayout();
   const [state, setState] = useState<AppState | null>(null),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
@@ -130,7 +131,7 @@ export default function Home() {
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       style={s.page}
-      contentContainerStyle={s.content}
+      contentContainerStyle={[s.content, layout.content]}
       refreshControl={
         <RefreshControl
           refreshing={busy}
@@ -139,7 +140,7 @@ export default function Home() {
         />
       }
     >
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between" }}>
+      <View style={{ flexDirection: layout.compact ? "column" : "row", flexWrap: "wrap", alignItems: layout.compact ? "flex-start" : "center", gap: 8, justifyContent: "space-between" }}>
         <Text accessibilityRole="header" style={s.largeTitle}>Noticeboard</Text>
         <Link href="/settings" style={{ color: colors.accent }}>
           Settings

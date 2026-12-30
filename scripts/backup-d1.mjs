@@ -27,7 +27,7 @@ try {
   db.exec(sql.toString());
   if (db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok') throw new Error('Backup integrity check failed');
   const tables = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(row => row.name);
-  for (const name of ['state', 'pages', 'devices', 'actions', 'outbox']) if (!tables.includes(name)) throw new Error(`Backup missing ${name}`);
+  for (const name of ['actions', 'devices', 'live_widgets', 'outbox', 'pages', 'pairings', 'rate_limits', 'relay_health', 'report_threads', 'state', 'task_deliveries', 'task_operations', 'task_sources', 'task_tombstones', 'tasks', 'thread_messages', 'throttles', 'widget_instances']) if (!tables.includes(name)) throw new Error(`Backup missing ${name}`);
   writeFileSync(join(directory, 'verified.json'), JSON.stringify({ exportedAt: new Date().toISOString(), bytes: sql.length, sha256: createHash('sha256').update(sql).digest('hex'), tables, integrity: 'ok' }, null, 2), { mode: 0o600 });
 } finally { db.close(); rmSync(validation, { force: true }); }
 console.log(`Verified private D1 export: ${directory}`);

@@ -1,14 +1,14 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import {
-  Animated, FlatList, PanResponder, Pressable, StyleSheet, Text, TextInput, View, useWindowDimensions,
+  Animated, FlatList, PanResponder, Pressable, StyleSheet, Text, TextInput, View,
 } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { randomUUID } from "expo-crypto";
 import { Bucket, TaskList, TaskSync, type TaskSummary } from "../../../shared/tasks";
 import { Routes, taskAgent } from "../../../shared/task-agents";
 import { request } from "../relay";
-import { colors, styles as s } from "../theme";
-import { startsSwipe, taskInsets, visibleTasks } from "../task-store";
+import { colors, useScreenLayout, styles as s } from "../theme";
+import { startsSwipe, visibleTasks } from "../task-store";
 import { Picker, row, Tabs, useTaskSend } from "../TaskControls";
 
 const Board = TaskList.extend({ routes: Routes });
@@ -43,7 +43,7 @@ function TaskRow({ task, send }: { task: TaskSummary; send: () => void }) {
 }
 
 export default function Tasks() {
-  const inset = taskInsets(useWindowDimensions().width);
+  const { content, compact } = useScreenLayout();
   const [board, setBoard] = useState<ReturnType<typeof Board.parse>>();
   const [bucket, setBucket] = useState<Bucket>("Now");
   const [source, setSource] = useState("");
@@ -102,20 +102,20 @@ export default function Tasks() {
   const sources = board?.sources ?? [];
   const visible = visibleTasks(tasks, bucket, source, area, closed);
   return <View style={s.page}>
-    <View style={{ gap: 12, paddingHorizontal: inset, paddingBottom: 12 }}>
-      <Tabs value={bucket} change={setBucket} />
-      <View style={row}>
-        <Picker label="Sources" value={source} values={sources} change={value => {
-          setSource(value);
-          if (value) setTarget(value);
-        }} />
-        <Picker label="Area" value={area} values={areas} change={setArea} />
-      </View>
-    </View>
     <FlatList data={visible} keyExtractor={t => t.id} refreshing={busy} onRefresh={() => refresh(true)}
       automaticallyAdjustKeyboardInsets keyboardShouldPersistTaps="handled"
-      contentContainerStyle={{ paddingHorizontal: inset, paddingBottom: 64 }}
+      contentContainerStyle={{ ...content, paddingBottom: 64 }}
       ListHeaderComponent={<View style={{ gap: 8 }}>
+        <View style={{ gap: 12, paddingBottom: 12 }}>
+          <Tabs value={bucket} change={setBucket} />
+          <View style={compact ? { gap: 8 } : row}>
+            <Picker label="Sources" value={source} values={sources} change={value => {
+              setSource(value);
+              if (value) setTarget(value);
+            }} />
+            <Picker label="Area" value={area} values={areas} change={setArea} />
+          </View>
+        </View>
         {!!error && <Text accessibilityRole="alert" style={s.error}>{error}</Text>}
         {sources.length > 0 && <>
           <View style={row}>
@@ -130,7 +130,7 @@ export default function Tasks() {
             <Text style={s.muted}>Create in</Text>
             <Picker label="Repository" values={sources} value={target} change={setTarget} required />
           </View>}
-          <View style={[row, { justifyContent: "space-between" }]}>
+          <View style={[row, { flexWrap: "wrap", justifyContent: "space-between" }]}>
             <Text style={s.muted}>{visible.length} {closed ? "closed" : "open"}</Text>
             <Pressable onPress={() => setClosed(!closed)} accessibilityRole="button">
               <Text style={{ color: colors.accent, lineHeight: 44 }}>{closed ? "Show open" : "Show closed"}</Text>

@@ -5,6 +5,8 @@ import { join } from 'node:path';
 import { execFileSync } from 'node:child_process';
 const source = readFileSync('app/modules/agent-native/ios/AgentShared.swift', 'utf8');
 const models = source.slice(source.indexOf('struct AgentCard:'), source.indexOf('enum AgentError:'));
+const meetingBrief = JSON.parse(readFileSync('docs/INTEGRATION.md', 'utf8')
+  .split('## Calendar and next meeting')[1].split('```json')[1].split('```')[0]).data.meetingBrief;
 const fixture = {
   schemaVersion: 1, revision: 5, updatedAt: '2026-11-09T00:00:00Z',
   widgets: {
@@ -13,7 +15,7 @@ const fixture = {
     buttonGrid: { buttons: [{ id: 'default-action', label: 'Default' }] },
   },
   widgetInstances: [
-    { id: 'card-a', name: 'First', kind: 'botCard', data: { title: 'First', body: 'One', timestamp: '2026-11-09T00:00:00Z', pageId: 'page-a' } },
+    { id: 'card-a', name: 'First', kind: 'botCard', data: { title: 'First', body: 'One', timestamp: '2026-11-09T00:00:00Z', pageId: 'page-a', meetingBrief } },
     { id: 'card-b', name: 'Second', kind: 'botCard', data: { title: 'Second', body: 'Two', timestamp: '2026-11-09T00:00:00Z', pageId: 'page-b' } },
     { id: 'chart-a', name: 'Revenue', kind: 'chart', data: { title: 'Revenue', unit: 'USD', color: '#123456', points: [{ label: 'Mon', value: 12 }], pageId: 'chart-page-a' } },
     { id: 'chart-b', name: 'Hours', kind: 'chart', data: { title: 'Hours', unit: 'h', color: '#123456', points: [{ label: 'Mon', value: 7 }], pageId: 'chart-page-b' } },
@@ -27,6 +29,8 @@ let snapshot = try JSONDecoder().decode(AgentSnapshot.self, from: data)
 assert(snapshot.selecting(nil, kind: "botCard")?.widgets.botCard.title == "Default")
 assert(snapshot.selecting("__default__", kind: "botCard")?.widgets.botCard.title == "Default")
 assert(snapshot.selecting("card-a", kind: "botCard")?.widgets.botCard.pageId == "page-a")
+assert(snapshot.selecting("card-a", kind: "botCard")?.widgets.botCard.meetingBrief?.events.first?.isNext == true)
+assert(snapshot.widgets.botCard.meetingBrief == nil)
 assert(snapshot.selecting("card-b", kind: "botCard")?.widgets.botCard.body == "Two")
 assert(snapshot.selecting("chart-a", kind: "chart")?.widgets.chart?.points.first?.value == 12)
 assert(snapshot.selecting("chart-b", kind: "chart")?.widgets.chart?.pageId == "chart-page-b")

@@ -11,6 +11,16 @@ export async function health(env: Env, detailed: boolean) {
   try {
     // Probe the actual schema, not just the Worker process or a constant SELECT.
     await env.DB.batch([
+      env.DB.prepare("SELECT id FROM devices LIMIT 1"),
+      env.DB.prepare("SELECT code_hash FROM pairings LIMIT 1"),
+      env.DB.prepare("SELECT seq FROM actions LIMIT 1"),
+      env.DB.prepare("SELECT status FROM outbox LIMIT 1"),
+      env.DB.prepare("SELECT device_id FROM throttles LIMIT 1"),
+      env.DB.prepare("SELECT count FROM rate_limits LIMIT 1"),
+      env.DB.prepare("SELECT last_success FROM relay_health LIMIT 1"),
+      env.DB.prepare("SELECT id FROM report_threads LIMIT 1"),
+      env.DB.prepare("SELECT id FROM thread_messages LIMIT 1"),
+      env.DB.prepare("SELECT device_id,widgets,reported_at FROM live_widgets LIMIT 1"),
       env.DB.prepare("SELECT revision FROM state LIMIT 1"),
       env.DB.prepare("SELECT feedback_context FROM pages LIMIT 1"),
       env.DB.prepare("SELECT id FROM widget_instances LIMIT 1"),

@@ -19,7 +19,11 @@ export function releasePlan(builds, hash, commit, force = false, now = Date.now(
   if (active) return { kind: 'wait', build: active };
   const baseline = selectBaseline(matching, hash, now);
   // A rerun after submission failure recovers the exact source build, even for monthly renewal.
-  const recover = matching.find(build => build.status === 'FINISHED' && commit && build.gitCommitHash === commit && !build.submissions?.some(submission => submission.status === 'FINISHED'));
+  const recover = matching.filter(build => build.status === 'FINISHED' && commit && build.gitCommitHash === commit &&
+    Date.parse(build.createdAt) >= now - day &&
+    (!baseline || Date.parse(build.createdAt) > Date.parse(baseline.createdAt)) &&
+    Array.isArray(build.submissions) && !build.submissions.some(submission => submission.status === 'FINISHED'))
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))[0];
   if (recover) return { kind: 'submit', build: recover };
   if (baseline && (!force || (baseline.gitCommitHash === commit && Date.parse(baseline.createdAt) > now - day))) return { kind: 'update', build: baseline };
   return { kind: 'build' };
@@ -35,4 +39,8 @@ export function buildAge(builds, now = Date.now()) {
     renewalNeeded: ageDays >= 60, buildId: latest.id, buildNumber: latest.appBuildVersion, ageDays,
     renewalAt: new Date(Date.parse(latest.createdAt) + 80 * day).toISOString(),
     estimatedExpiry: new Date(Date.parse(latest.createdAt) + 90 * day).toISOString() };
+}
+
+export function submissionConfirmed(builds, hash, id, now = Date.now()) {
+  return Boolean(id && selectBaseline(builds.filter(build => build.id === id), hash, now));
 }

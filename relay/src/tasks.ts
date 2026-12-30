@@ -131,7 +131,6 @@ export async function taskRequest(env: Env, principal: string, method: string, p
   if (!task) throw new TaskError(404, "Task not found");
   if (method === "GET" && !match[2]) return { task, agent: taskAgent(task, routes(env)) };
   if (method === "POST" && match[2] === "send") {
-    if (principal === "bot") throw new TaskError(403, "Send from a paired device");
     return send(env, principal, task, data);
   }
   if (method === "POST" && match[2]) return write(env, principal, task, match[2] as keyof typeof edits, data);

@@ -1,3 +1,4 @@
+import { reportLiveWidgets } from "./live-widgets";
 import * as SecureStore from "expo-secure-store";
 import * as Notifications from "expo-notifications";
 import AsyncStorage from "@react-native-async-storage/async-storage";
@@ -96,6 +97,7 @@ async function syncOnce(): Promise<AppState> {
   await AgentNative.saveState(JSON.stringify(state));
   await AsyncStorage.setItem(cacheKey(auth, "state"), JSON.stringify(state));
   await AsyncStorage.setItem("agent-last-sync", new Date().toISOString());
+  void reportLiveWidgets(payload => requestWith(auth, "/widgets/live", "POST", payload)).catch(() => {});
   return state;
 }
 export async function cached(): Promise<AppState | null> {

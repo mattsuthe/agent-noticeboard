@@ -5,7 +5,7 @@ import { Link, Stack, useLocalSearchParams } from "expo-router";
 import Markdown from "../Markdown";
 import { type PageRecord } from "../../../shared/schema";
 import { loadPage } from "../relay";
-import { colors, styles as s } from "../theme";
+import { colors, useScreenLayout, styles as s } from "../theme";
 
 export { default as ErrorBoundary } from "../ScreenError";
 
@@ -26,6 +26,7 @@ export default function DetailsPage() {
 }
 
 function PageDetails({ id }: { id: string }) {
+  const layout = useScreenLayout();
   const [item, setItem] = useState<PageRecord | null>(null);
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(true);
@@ -87,7 +88,7 @@ function PageDetails({ id }: { id: string }) {
         automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         style={s.page}
-        contentContainerStyle={s.content}
+        contentContainerStyle={[s.content, layout.content]}
         refreshControl={
           <RefreshControl
             refreshing={busy}

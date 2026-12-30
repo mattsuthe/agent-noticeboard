@@ -13,7 +13,24 @@ struct AgentActivityAttributes: ActivityAttributes {
  var activityId: String
 }
 struct AgentCredential: Codable { var relay: String; var deviceId: String; var secret: String }
-struct AgentCard: Codable { var title: String; var body: String; var timestamp: String; var pageId: String? = nil }
+struct AgentCard: Codable { var title: String; var body: String; var timestamp: String; var pageId: String? = nil; var meetingBrief: AgentMeetingBrief? = nil }
+struct AgentMeetingBrief: Codable {
+ struct Event: Codable {
+  var title, start, end, color: String
+  var isNext: Bool?
+ }
+ struct Attendee: Codable { var name: String; var role: String? }
+ struct Meeting: Codable {
+  var title, start, end, timeRange: String
+  var attendees: [Attendee]
+  var statusTags: [String]
+ }
+ var dayLabel, date: String
+ var allDayCount: Int
+ var events: [Event]
+ var nextMeeting: Meeting
+ var coverToday, decisions, openPromises, afterThis: [String]
+}
 struct AgentMetric: Codable { var label: String; var value: String; var delta: String?; var color: String; var pageId: String? = nil }
 struct AgentChartPoint: Codable, Hashable { var label: String; var value: Double }
 struct AgentChart: Codable {
@@ -23,7 +40,7 @@ struct AgentChart: Codable {
  var color: String
  var points: [AgentChartPoint]
  var pageId: String? = nil
- static let placeholder=AgentChart(title:"Chart",unit:"",target:nil,color:"#72E4B4",points:[])
+ static let placeholder=AgentChart(title:"Chart",unit:"",target:nil,color:"#686868",points:[])
 }
 struct AgentButton: Codable, Identifiable { var id: String; var label: String; var style: String? }
 struct AgentGrid: Codable { var prompt: String?; var buttons: [AgentButton] }

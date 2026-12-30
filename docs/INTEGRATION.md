@@ -42,6 +42,67 @@ sync `/state?widgets=1`; old clients retain the legacy response. Named grid taps
 carry widgetId. Never claim a widget is placed or refreshed solely because APNs
 accepted its push; iOS controls placement and refresh scheduling.
 
+## Calendar and next meeting
+
+The agent supplies the schedule. The app requests no calendar permission.
+Install the updated native build on all readers before sending `meetingBrief`.
+Older strict readers can reject the whole state. Publish the `review` page via
+`POST /pages`, then send this default Bot Card to `POST /widget` with bot auth.
+
+```json
+{
+  "kind": "botCard",
+  "data": {
+    "title": "Project review",
+    "body": "Review the prototype and choose a launch date.",
+    "timestamp": "2026-12-15T09:00:00Z",
+    "pageId": "review",
+    "meetingBrief": {
+      "dayLabel": "Tuesday", "date": "2026-12-15", "allDayCount": 0,
+      "events": [
+        {"title":"Project review","start":"2026-12-15T10:00:00Z","end":"2026-12-15T10:30:00Z","color":"#858585","isNext":true},
+        {"title":"Planning","start":"2026-12-15T11:00:00Z","end":"2026-12-15T11:45:00Z","color":"#656565"}
+      ],
+      "nextMeeting": {
+        "title":"Project review","start":"2026-12-15T10:00:00Z","end":"2026-12-15T10:30:00Z",
+        "timeRange":"10:00–10:30 UTC","attendees":[{"name":"Design lead","role":"Host"}],
+        "statusTags":["Agenda ready"]
+      },
+      "coverToday":["Prototype feedback"], "decisions":["Launch date"],
+      "openPromises":["Share test results"], "afterThis":["Planning at 11"]
+    }
+  }
+}
+```
+
+For named content, add top-level `id`, `name` and `revision` as above. The large
+and extra-large layouts center the timeline on the next meeting. Hours follow
+the phone's time zone. Send ISO instants with a zone and supply the intended
+display date, day label and time range. Keep notes short and put full details
+on the linked page. Smaller families use the ordinary card. Taps keep their
+page destination. Republish as the schedule changes and omit the brief when
+there is no next meeting. Each list of notes accepts up to 16 entries of 300
+characters each. Events and attendees each allow up to 64 entries.
+
+## Pinned widgets
+
+After a successful board sync the phone sends `POST /widgets/live` with device
+credentials. The relay replaces that device's report and stamps it with server
+time. A report such as `{"widgets":[{"kind":"botCard","family":"systemLarge","widgetId":"agenda"}]}`
+describes one named placement. Default placements omit `widgetId`. Duplicates
+are preserved and an empty array clears the list. Bot-only `GET /widgets/live`
+returns `{devices:[{deviceId,reportedAt,widgets}]}`. Check freshness before
+relying on a report. Missing reports mean unknown placement. This snapshot
+cannot confirm what iOS last displayed.
+
+## Notification-only clients
+
+Give a notification sender the optional, distinct `NOTIFY_TOKEN` as its bearer
+credential for `POST /notify`. Every other route rejects it, including health
+and registration. Keep `BOT_TOKEN` for full agents. Both credentials can send
+alerts or silent pushes. A notification sender needs a known page ID to link a
+page and cannot list or publish pages.
+
 ## Receive report feedback
 
 Handle `actionId: "report-feedback"` in the signed webhook or the existing

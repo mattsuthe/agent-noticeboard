@@ -6,7 +6,7 @@
     "relay"
   ],
   "scripts": {
-    "test": "vitest run",
+    "test": "node --test scripts/tests/*.test.mjs && vitest run",
     "typecheck": "tsc --noEmit && npm run typecheck --workspace app",
     "relay:dev": "npm run dev --workspace relay",
     "relay:deploy": "npm run deploy --workspace relay",

@@ -13,6 +13,7 @@ public class AgentNativeModule: Module {
    await AgentActivityObserver.shared.start()
    try? await AgentShared.registerCachedWidgetToken()
   }
+  AsyncFunction("widgetSelections") { try await WidgetSelections.current() }
   AsyncFunction("clear") { AgentShared.clear() }
   AsyncFunction("saveState") { (json:String) in try AgentShared.save(Data(json.utf8));WidgetCenter.shared.reloadAllTimelines();await AgentShared.noteActionsChanged() }
   AsyncFunction("startObserving") { await AgentActivityObserver.shared.start() }

@@ -1,5 +1,5 @@
+import { testEnv } from "./helpers/test-env";
 import {
-  env,
   createExecutionContext,
   waitOnExecutionContext,
 } from "cloudflare:test";
@@ -17,7 +17,7 @@ import {
   State,
 } from "../shared/schema";
 import { mergePatch, signature } from "../relay/src/security";
-const e = env as any;
+const e = testEnv();
 async function call(
   path: string,
   method = "GET",
@@ -920,7 +920,7 @@ describe("durability diagnostics", () => {
     expect((await (await call("/state")).json<any>()).revision).toBe(before.revision);
   });
   it("returns 503 if D1 cannot answer", async () => {
-    const response = await worker.fetch(new Request("https://relay.test/health"), { ...e, DB: { batch: async () => { throw new Error("private database failure"); } } } as any, createExecutionContext());
+    const response = await worker.fetch(new Request("https://relay.test/health"), { ...e, DB: new Proxy(e.DB, { get() { throw new Error("private database failure"); } }) }, createExecutionContext());
     expect(response.status).toBe(503);
     expect(await response.text()).not.toContain("private database failure");
   });
@@ -931,4 +931,32 @@ it("write budgets are atomic, isolate principals and reset after expiry", async 
   expect(responses.filter(value => value>0)).toHaveLength(3);
   expect(await writeBudget(e,"test-b",2,1000)).toBe(0);
   expect(await writeBudget(e,"test-a",2,61000)).toBe(0);
+});
+
+it("limits notification credentials to POST /notify, including public and signed routes", async () => {
+  const auth = { authorization: "Bearer fixture-notify" };
+  expect((await call("/notify", "POST", {}, auth)).status).toBe(401);
+  e.NOTIFY_TOKEN = "fixture-notify";
+  try {
+    expect((await call("/notify", "POST", { body: "Update" }, auth)).status).toBe(202);
+    for (const route of ["GET /health", "GET /health?details=1", "GET /notify", "POST /register",
+      "GET /state", "POST /state", "GET /widgets/live", "POST /widgets/live", "POST /widget",
+      "GET /actions", "GET /devices", "GET /pages", "GET /deliveries", "GET /conversations",
+      "POST /messages", "GET /tasks", "POST /tasks/webhook", "POST /tasks/42/send", "POST /activity"]) {
+      const [method, path] = route.split(" ");
+      expect((await call(path, method, undefined, auth)).status, route).toBe(401);
+    }
+  } finally { delete e.NOTIFY_TOKEN; }
+});
+
+
+it("denies undeclared methods, unauthenticated rotation and non-bearer device credentials", async () => {
+  expect((await call("/state", "DELETE")).status).toBe(404);
+  expect((await call("/register", "POST", { tokens: {} }, {})).status).toBe(401);
+  const { code } = await (await call("/pairings", "POST", {})).json<{code: string}>();
+  const phone = await (await call("/register", "POST", { pairingCode: code }, {}))
+    .json<{deviceId: string; secret: string}>();
+  expect((await call("/state", "GET", undefined, {
+    authorization: phone.secret, "x-device-id": phone.deviceId,
+  })).status).toBe(401);
 });

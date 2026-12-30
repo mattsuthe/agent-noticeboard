@@ -1,3 +1,4 @@
+import { screenLayout } from "../app/src/layout";
 import { expect, it } from "vitest";
 import { startsSwipe, taskInsets, visibleTasks } from "../app/src/task-store";
 import { taskMarkdown } from "../app/src/task-markdown";
@@ -46,4 +47,11 @@ it("glass uses the existing module as a passive background", () => {
 it("task Markdown normalizes checkboxes and quotes outside code only", () => {
   expect(taskMarkdown("## Title\r\n- [ ] New\n- [x] Done\n> Note\n~~~\n- [x] code\n~~~"))
     .toBe("## Title\n☐ New\n☑ Done\n│ Note\n```\n- [x] code\n```");
+});
+
+it("reflows controls at large text sizes and limits line width in wide windows", () => {
+  expect(screenLayout(320, 1)).toMatchObject({ compact: true, wrapTabs: false, cameraHeight: 296 });
+  expect(screenLayout(393, 1.6)).toMatchObject({ compact: true, wrapTabs: true });
+  expect(screenLayout(430, 1).compact).toBe(false);
+  expect(screenLayout(1000, 1).content.paddingHorizontal).toBe(160);
 });

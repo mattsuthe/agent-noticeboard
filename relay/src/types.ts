@@ -7,6 +7,7 @@ export interface Env {
   GITHUB_INSTALLATION_ID?: string;
   GITHUB_PRIVATE_KEY?: string;
   GITHUB_WEBHOOK_SECRET?: string;
+  NOTIFY_TOKEN?: string;
   BOT_TOKEN: string;
   APNS_KEY_P8: string;
   APNS_KEY_ID: string;

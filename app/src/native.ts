@@ -6,6 +6,7 @@ export interface Pairing {
 }
 interface NativeAPI {
   configure(value: Pairing): Promise<void>;
+  widgetSelections(): Promise<unknown>;
   clear(): Promise<void>;
   saveState(json: string): Promise<void>;
   startObserving(): Promise<void>;

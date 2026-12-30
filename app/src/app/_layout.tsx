@@ -50,11 +50,11 @@ export default function Layout() {
       <StatusBar style="auto" />
       <Stack
         screenOptions={{
-          headerStyle: { backgroundColor: dark ? "#000000" : "#F2F2F7" },
+          headerStyle: { backgroundColor: dark ? "#101011" : "#F4F4F3" },
           headerShadowVisible: false,
-          headerTitleStyle: { color: dark ? "#F2F2F7" : "#1C1C1E" },
+          headerTitleStyle: { color: dark ? "#F4F4F3" : "#202021" },
           headerUserInterfaceStyle: dark ? "dark" : "light",
-          headerTintColor: dark ? "#0A84FF" : "#007AFF",
+          headerTintColor: dark ? "#EBEBEC" : "#303032",
           contentStyle: { backgroundColor: colors.background },
         }}
       >

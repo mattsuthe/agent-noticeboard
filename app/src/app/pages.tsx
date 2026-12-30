@@ -3,8 +3,9 @@ import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native"
 import { router, useFocusEffect } from "expo-router";
 import { type PageRecord } from "../../../shared/schema";
 import { loadPages } from "../relay";
-import { styles as s, colors } from "../theme";
+import { useScreenLayout, styles as s, colors } from "../theme";
 export default function Pages() {
+  const layout = useScreenLayout();
   const [pages, setPages] = useState<PageRecord[]>([]),
     [message, setMessage] = useState(""),
     [busy, setBusy] = useState(false),
@@ -30,7 +31,7 @@ export default function Pages() {
     <ScrollView
       contentInsetAdjustmentBehavior="automatic"
       style={s.page}
-      contentContainerStyle={s.content}
+      contentContainerStyle={[s.content, layout.content]}
       refreshControl={
         <RefreshControl refreshing={busy} onRefresh={refresh} tintColor={colors.accent} />
       }
