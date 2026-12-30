@@ -1,3 +1,7 @@
+import { taskRequest } from "./tasks";
+import { syncTasks } from "./task-store";
+import { TaskError } from "./github";
+import { taskWebhook } from "./task-webhook";
 import { MessageSubmission, AgentReceipt, AgentReply } from "../../shared/conversations";
 import { threadForReport, threadById, readThread, submitMessage, acknowledge, reply } from "./conversations";
 import { z } from "zod";
@@ -212,9 +216,10 @@ async function handle(
     if (detailed) await bot(req, env);
     return health(env, detailed);
   }
+  if (path === "/tasks/webhook" && method === "POST") return json(await taskWebhook(req, env));
   // Authenticated writes only: unknown clients cannot consume another principal's budget.
   // Pairing has its own per-IP budget; token registration must remain available.
-  if ((method === "POST" || method === "DELETE") && path !== "/register") {
+  if ((method === "POST" || method === "DELETE" || method === "PATCH") && path !== "/register") {
     const botRequest = await isBot(req, env);
     const principal = botRequest ? "bot" : (await device(req, env)).id;
     const push = path === "/notify" || path === "/activity";
@@ -222,6 +227,15 @@ async function handle(
     if (retryAfter) return Response.json({ error: "Too many writes; retry after the indicated delay" }, {
       status: 429, headers: { "retry-after": String(retryAfter), "cache-control": "no-store" },
     });
+  }
+  if (path === "/tasks" || path.startsWith("/tasks/")) {
+    const principal = await isBot(req, env) ? "bot" : (await device(req, env)).id;
+    const result = await taskRequest(env, principal, method, path, req.body ? await body(req) : {});
+    if ("accepted" in result) {
+      ctx.waitUntil(drain(env));
+      return json(result, 202);
+    }
+    return json(result);
   }
   if (path === "/register" && method === "POST") {
     const input = z
@@ -334,6 +348,7 @@ async function handle(
   if (path === "/action" && method === "POST") {
     const d = await device(req, env);
     const input = Action.parse(await body(req));
+    if (input.actionId === "task-send-to-agent") fail(400, "Use the task send route");
     const payload = { ...input, deviceId: d.id };
     const stamp = new Date().toISOString();
     const insert = env.DB.prepare(
@@ -634,7 +649,7 @@ export default {
     try {
       return await handle(req, env, ctx);
     } catch (e) {
-      if (e instanceof HttpError) return json({ error: e.message }, e.status);
+      if (e instanceof HttpError || e instanceof TaskError) return json({ error: e.message }, e.status);
       if (e instanceof z.ZodError)
         return json(
           {
@@ -652,11 +667,16 @@ export default {
     env: Env,
     ctx: ExecutionContext,
   ) {
+    if (env.TASK_SOURCES && Math.floor(_event.scheduledTime / 60000) % 5 === 0)
+      ctx.waitUntil(syncTasks(env));
     ctx.waitUntil(
       (async () => {
         await drain(env);
         const cutoff = new Date(Date.now() - 30 * 86400000).toISOString();
         await env.DB.batch([
+          env.DB.prepare("UPDATE task_operations SET status='failed' WHERE status='pending' AND created_at<?").bind(Date.now() - 300000),
+          env.DB.prepare("DELETE FROM task_operations WHERE created_at<?").bind(Date.parse(cutoff)),
+          env.DB.prepare("DELETE FROM task_deliveries WHERE created_at<?").bind(Date.parse(cutoff)),
           env.DB.prepare("DELETE FROM actions WHERE created_at<?").bind(cutoff),
           env.DB.prepare(
             "DELETE FROM outbox WHERE status!='pending' AND created_at<?",

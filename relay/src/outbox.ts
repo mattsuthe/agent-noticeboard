@@ -35,7 +35,7 @@ export async function drain(env: Env) {
         const timestamp = String(Math.floor(Date.now() / 1000));
         response = await fetch(env.WEBHOOK_URL, {
           method: "POST",
-          redirect: "error",
+          redirect: "manual",
           headers: {
             "content-type": "application/json",
             "x-agent-timestamp": timestamp,

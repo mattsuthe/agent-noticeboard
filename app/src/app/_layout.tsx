@@ -61,6 +61,8 @@ export default function Layout() {
         <Stack.Screen name="index" options={{ title: "Noticeboard", headerShown: false }} />
         <Stack.Screen name="settings" options={{ title: "Settings" }} />
         <Stack.Screen name="pair" options={{ title: "Pair iPhone" }} />
+        <Stack.Screen name="tasks" options={{ title: "Tasks" }} />
+        <Stack.Screen name="task" options={{ title: "Task Detail" }} />
         <Stack.Screen name="pages" options={{ title: "Pages" }} />
         <Stack.Screen name="page" options={{ title: "Page" }} />
       </Stack>

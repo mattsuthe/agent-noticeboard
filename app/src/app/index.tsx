@@ -147,9 +147,10 @@ export default function Home() {
       </View>
       <Text style={s.muted}>YOUR AGENTS, AT A GLANCE</Text>
       {state && (
-        <Link href="/pages" style={{ color: colors.accent }}>
-          Pages  ›
-        </Link>
+        <View style={{ flexDirection: "row", flexWrap: "wrap", gap: 24 }}>
+          <Link href="/tasks" style={{ color: colors.accent, lineHeight: 44 }}>Tasks  ›</Link>
+          <Link href="/pages" style={{ color: colors.accent, lineHeight: 44 }}>Pages  ›</Link>
+        </View>
       )}
       {message !== "" && (
         <Text accessibilityRole="alert" style={s.error}>

@@ -1,5 +1,12 @@
 export interface Env {
   DB: D1Database;
+  TASK_SOURCES?: string;
+  TASK_AGENT_ROUTES?: string;
+  GITHUB_TOKEN?: string;
+  GITHUB_APP_ID?: string;
+  GITHUB_INSTALLATION_ID?: string;
+  GITHUB_PRIVATE_KEY?: string;
+  GITHUB_WEBHOOK_SECRET?: string;
   BOT_TOKEN: string;
   APNS_KEY_P8: string;
   APNS_KEY_ID: string;
