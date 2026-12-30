@@ -27,7 +27,9 @@ copied into D1 and can be sent to your receiver.
 4. Run `npm run relay:deploy` from the root after configuring your own IDs.
    Open Tasks and pull down to sync, or send authenticated `POST /tasks/sync`
    with `{}`. The existing cron also syncs every five minutes. The first sync
-   pages through open and closed issues, skipping pull requests. Subsequent
+   reads open and closed issues in creation order, skipping pull requests.
+   Each pass reads up to five pages per source and 30 pages overall. A later
+   pass resumes at the saved page until the scan finishes. Subsequent
    syncs request changes since the last successful pass with a one-minute
    overlap. Removing a source hides its cached tasks and stops sync. It does
    not erase existing copies or action history.
@@ -100,18 +102,21 @@ also require their current integer `revision`.
 
 | Request | Fields or result |
 | --- | --- |
-| GET /tasks | Configured sources, routes and task snapshots |
-| GET /tasks/:id | Task and resolved agent |
+| GET /tasks | Configured sources, routes and task summaries without bodies |
+| POST /tasks/sync | Per-source results with status, error on failure or more if pages remain |
+| GET /tasks/:id | Task including body and resolved agent |
 | POST /tasks | source, title, optional body, bucket and areas array |
 | PATCH /tasks/:id or POST /tasks/:id/edit | title and body |
 | POST /tasks/:id/move | bucket |
 | POST /tasks/:id/areas | areas array, empty to clear |
 | POST /tasks/:id/close or DELETE /tasks/:id | Close without deleting history |
 | POST /tasks/:id/reopen | Reopen |
-| GET /tasks/operations/:uuid | Caller’s pending, completed or failed GitHub write and task ID |
+| GET /tasks/operations/:uuid | Caller’s pending, retryable, completed or failed GitHub write and task ID |
 | POST /tasks/:id/send | Paired device only, optional message, returns HTTP 202 |
 
-Reuse a UUID only for an identical retry. On 409 fetch the current snapshot,
+A `retryable` operation stopped before the issue write or GitHub rejected it.
+Reuse its UUID for an identical retry. A `failed` write may have reached GitHub.
+Check GitHub before starting a new operation. On 409 fetch the current snapshot,
 review concurrent changes and merge before submitting a new request. GitHub
 writes and D1 cannot commit atomically. If a request times out, check operation
 status, sync and check GitHub before creating another issue. Stale pending

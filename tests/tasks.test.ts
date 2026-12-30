@@ -1,6 +1,7 @@
 import { env, createExecutionContext, waitOnExecutionContext } from "cloudflare:test";
 import { beforeAll, beforeEach, afterEach, expect, it, vi } from "vitest";
 import worker from "../relay/src/index";
+import { taskWebhook } from "../relay/src/task-webhook";
 import { github } from "../relay/src/github";
 import { snapshot, upsert, syncTasks } from "../relay/src/task-store";
 import { hex } from "../relay/src/security";
@@ -30,11 +31,13 @@ beforeAll(async () => {
     await e.DB.prepare(sql).run();
 });
 beforeEach(async () => {
-  for (const table of ["tasks", "task_sources", "task_operations", "task_deliveries", "outbox", "actions", "rate_limits"])
+  for (const table of ["tasks", "task_tombstones", "task_sources", "task_operations", "task_deliveries", "outbox", "actions", "rate_limits"])
     await e.DB.prepare("DELETE FROM " + table).run();
 });
 afterEach(() => {
   vi.unstubAllGlobals();
+  e.TASK_SOURCES = JSON.stringify([source]);
+  e.GITHUB_TOKEN = "fixture";
   delete e.WEBHOOK_URL;
   delete e.WEBHOOK_SECRET;
 });
@@ -57,6 +60,8 @@ it("starts empty, checks authentication and paginates issues without following r
   expect(fetcher).toHaveBeenCalledTimes(2);
   const list = await (await call("/tasks")).json<any>();
   expect(list.tasks).toHaveLength(1);
+  expect(list.tasks[0]).not.toHaveProperty("body");
+  expect((await (await call("/tasks/42")).json<any>()).task.body).toBe(issue.body);
   expect(list.tasks[0]).toMatchObject({ id: "42", bucket: "Inbox", areas: ["Design"], revision: 1 });
   await syncTasks(e);
   expect(fetcher.mock.calls[2][0]).toContain("since=");
@@ -114,6 +119,10 @@ it("authenticates raw webhook bytes, deduplicates deliveries and limits reposito
   expect(await deliver(data)).toEqual({ duplicate: true });
   expect((await call("/tasks/42")).status).toBe(200);
   await deliver({ ...data, action: "deleted" });
+  expect((await call("/tasks/42")).status).toBe(404);
+  await deliver({ ...data, action: "edited", issue: { ...issue, updated_at: "2025-12-31T23:00:00Z" } });
+  expect((await call("/tasks/42")).status).toBe(404);
+  await upsert(e, snapshot(source, issue)).run();
   expect((await call("/tasks/42")).status).toBe(404);
 });
 
@@ -188,3 +197,89 @@ it("keeps failed writes observable without replaying an ambiguous creation", asy
   expect(fetcher).toHaveBeenCalledTimes(1);
   expect(await (await call("/tasks/operations/" + input.id)).json()).toMatchObject({ status: "failed" });
 });
+
+it("retries an identical create after pre-write failure and definitive rejection", async () => {
+  const input = { id: crypto.randomUUID(), source, title: issue.title };
+  const fetcher = vi.fn().mockResolvedValueOnce(new Response(null, { status: 422 }))
+    .mockResolvedValueOnce(Response.json(issue));
+  vi.stubGlobal("fetch", fetcher);
+  delete e.GITHUB_TOKEN;
+  expect((await call("/tasks", input)).status).toBe(503);
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(await (await call("/tasks/operations/" + input.id)).json()).toMatchObject({ status: "retryable" });
+  e.GITHUB_TOKEN = "fixture";
+  expect((await call("/tasks", { ...input, title: "Different" })).status).toBe(409);
+  expect((await call("/tasks", input)).status).toBe(422);
+  expect((await call("/tasks", input)).status).toBe(200);
+  expect((await call("/tasks", input)).status).toBe(200);
+  expect(fetcher).toHaveBeenCalledTimes(2);
+});
+
+it("returns per-source errors and keeps healthy updates after a sync failure", async () => {
+  const other = "sample/other";
+  e.TASK_SOURCES = JSON.stringify([other, source]);
+  vi.stubGlobal("fetch", async (url: string) => url.includes(other)
+    ? new Response("upstream details", { status: 403 }) : Response.json([issue]));
+  const response = await call("/tasks/sync", {});
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result).toMatchObject({ synced: false, results: [
+    { source: other, status: 403, error: expect.stringContaining("GitHub") },
+    { source, status: 200, more: false },
+  ] });
+  expect(JSON.stringify(result)).not.toContain("upstream details");
+  expect(await (await call("/tasks")).json()).toMatchObject({ tasks: [{ id: "42" }] });
+});
+
+it("resumes bounded pages in creation order before advancing the sync window", async () => {
+  const pages: number[] = [];
+  vi.stubGlobal("fetch", async (url: string) => {
+    const query = new URL(url).searchParams;
+    expect(query.get("sort")).toBe("created");
+    expect(query.get("direction")).toBe("asc");
+    expect(query.has("since")).toBe(false);
+    const page = Number(query.get("page"));
+    pages.push(page);
+    return Response.json([{ ...issue, id: page }], page < 6 ? { headers: { link: '<next>; rel="next"' } } : {});
+  });
+  expect(await syncTasks(e)).toMatchObject({ synced: false, results: [{ more: true }] });
+  const cursor = await e.DB.prepare("SELECT * FROM task_sources").first();
+  expect(cursor).toMatchObject({ synced_at: null, next_page: 6, sync_started_at: expect.any(String) });
+  expect(await syncTasks(e)).toMatchObject({ synced: true });
+  expect(pages).toEqual([1, 2, 3, 4, 5, 6]);
+  expect(await e.DB.prepare("SELECT * FROM task_sources").first()).toMatchObject({
+    synced_at: cursor.sync_started_at, next_page: 1, sync_started_at: null,
+  });
+});
+
+it("updates the timestamp without invalidating a revision after a comment", async () => {
+  await seed();
+  const updated_at = "2026-01-02T00:00:00Z";
+  await upsert(e, snapshot(source, { ...issue, updated_at })).run();
+  expect(await (await call("/tasks/42")).json()).toMatchObject({ task: { revision: 1, updatedAt: updated_at } });
+  await upsert(e, snapshot(source, { ...issue, updated_at, body: "Changed" })).run();
+  expect(await (await call("/tasks/42")).json()).toMatchObject({ task: { revision: 2 } });
+});
+
+it("reports invalid signing configuration without exposing key material", async () => {
+  await expect(github({ ...e, GITHUB_TOKEN: undefined, GITHUB_APP_ID: "1", GITHUB_INSTALLATION_ID: "2",
+    GITHUB_PRIVATE_KEY: "invalid" })).rejects.toMatchObject({ status: 503, message: expect.stringContaining("PKCS#8") });
+});
+
+it("rejects oversized declared webhook payloads before buffering", async () => {
+  const arrayBuffer = vi.fn();
+  const request = { headers: new Headers({ "content-length": "2000001" }), arrayBuffer } as unknown as Request;
+  await expect(taskWebhook(request, e)).rejects.toMatchObject({ status: 413 });
+  expect(arrayBuffer).not.toHaveBeenCalled();
+});
+
+it.each([[401, 424], [403, 403], [404, 404], [422, 422]])(
+  "reports GitHub HTTP %i without forwarding upstream content", async (upstream, status) => {
+    vi.stubGlobal("fetch", async () => new Response("upstream details", { status: upstream }));
+    const response = await call("/tasks", { id: crypto.randomUUID(), source, title: issue.title });
+    expect(response.status).toBe(status);
+    const result = await response.json<any>();
+    expect(result.error).toContain("GitHub");
+    expect(result.error).not.toContain("upstream details");
+  },
+);

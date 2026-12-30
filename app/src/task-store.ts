@@ -1,6 +1,6 @@
-import type { Bucket, Task } from "../../shared/tasks";
+import type { Bucket, TaskSummary } from "../../shared/tasks";
 
-export function visibleTasks(tasks: Task[], bucket: Bucket, source: string, area: string, closed: boolean) {
+export function visibleTasks(tasks: TaskSummary[], bucket: Bucket, source: string, area: string, closed: boolean) {
   return tasks.filter(t => t.bucket === bucket && t.closed === closed &&
     (!source || t.source === source) && (!area || t.areas.includes(area)));
 }

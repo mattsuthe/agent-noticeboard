@@ -4,7 +4,7 @@ import {
 } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { randomUUID } from "expo-crypto";
-import { Bucket, TaskList, type Task } from "../../../shared/tasks";
+import { Bucket, TaskList, TaskSync, type TaskSummary } from "../../../shared/tasks";
 import { Routes, taskAgent } from "../../../shared/task-agents";
 import { request } from "../relay";
 import { colors, styles as s } from "../theme";
@@ -13,7 +13,7 @@ import { Picker, row, Tabs, useTaskSend } from "../TaskControls";
 
 const Board = TaskList.extend({ routes: Routes });
 
-function TaskRow({ task, send }: { task: Task; send: () => void }) {
+function TaskRow({ task, send }: { task: TaskSummary; send: () => void }) {
   const [offset] = useState(() => new Animated.Value(0));
   const gesture = useMemo(() => {
     const reset = () => Animated.spring(offset, { toValue: 0, useNativeDriver: true }).start();
@@ -59,7 +59,15 @@ export default function Tasks() {
     setBusy(true);
     setError("");
     try {
-      if (sync) await request("/tasks/sync", "POST");
+      if (sync) {
+        try {
+          const { results } = TaskSync.parse(await request("/tasks/sync", "POST"));
+          setError(results.filter(r => r.error || r.more).map(r =>
+            r.source + " — " + (r.error ?? "More issues will load on the next sync.")).join("\n"));
+        } catch (e) {
+          setError("Sync failed. " + (e as Error).message);
+        }
+      }
       const next = Board.parse(await request("/tasks"));
       setBoard(next);
       setSource(old => next.sources.includes(old) ? old : "");
@@ -73,6 +81,8 @@ export default function Tasks() {
   const create = async () => {
     if (busy || !title.trim() || !target) return;
     const data = { source: target, title: title.trim(), bucket, areas: area ? [area] : [] };
+    // Retry the same draft with its original UUID. Only the relay knows if GitHub wrote it.
+    setError("");
     const draft = JSON.stringify(data);
     if (capture.current.draft !== draft) capture.current = { draft, id: randomUUID() };
     setBusy(true);
@@ -110,10 +120,7 @@ export default function Tasks() {
         {sources.length > 0 && <>
           <View style={row}>
             <TextInput style={[s.input, { flex: 1 }]} value={title} editable={!busy} maxLength={256}
-              placeholder={"Add to " + bucket} onChangeText={value => {
-                if (!value) capture.current.draft = "";
-                setTitle(value);
-              }} onSubmitEditing={create} returnKeyType="done" />
+              placeholder={"Add to " + bucket} onChangeText={setTitle} onSubmitEditing={create} returnKeyType="done" />
             <Pressable accessibilityRole="button" disabled={busy || !title.trim()}
               style={[s.button, { opacity: busy || !title.trim() ? 0.5 : 1 }]} onPress={create}>
               <Text style={s.buttonText}>Add</Text>

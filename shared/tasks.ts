@@ -17,7 +17,15 @@ export const Task = z.object({
   updatedAt: z.iso.datetime(), revision: z.number().int().positive(),
 });
 export type Task = z.infer<typeof Task>;
-export const TaskList = z.object({ sources: Sources, tasks: z.array(Task) });
+export const TaskSummary = Task.omit({ body: true });
+export type TaskSummary = z.infer<typeof TaskSummary>;
+export const TaskList = z.object({ sources: Sources, tasks: z.array(TaskSummary) });
+export const TaskSync = z.object({
+  synced: z.boolean(),
+  results: z.array(z.object({
+    source: Source, status: z.number(), more: z.boolean().optional(), error: z.string().optional(),
+  })),
+});
 export const CreateTask = z.strictObject({
   id: z.uuid(), source: Source, title, body: body.default(""),
   bucket: Bucket.default("Inbox"), areas: Areas.default([]),

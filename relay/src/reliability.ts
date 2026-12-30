@@ -14,6 +14,11 @@ export async function health(env: Env, detailed: boolean) {
       env.DB.prepare("SELECT revision FROM state LIMIT 1"),
       env.DB.prepare("SELECT feedback_context FROM pages LIMIT 1"),
       env.DB.prepare("SELECT id FROM widget_instances LIMIT 1"),
+      env.DB.prepare("SELECT synced_at,next_page,sync_started_at FROM task_sources LIMIT 1"),
+      env.DB.prepare("SELECT revision,snapshot FROM tasks LIMIT 1"),
+      env.DB.prepare("SELECT source,id,updated_at FROM task_tombstones LIMIT 1"),
+      env.DB.prepare("SELECT status,request_hash FROM task_operations LIMIT 1"),
+      env.DB.prepare("SELECT id,created_at FROM task_deliveries LIMIT 1"),
     ]);
     const base = { ok: true, schemaVersion: 1, database: "ready" };
     if (!detailed) return Response.json(base, { headers: { "cache-control": "no-store" } });

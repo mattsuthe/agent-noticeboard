@@ -1,6 +1,8 @@
 CREATE TABLE task_sources (
   source TEXT PRIMARY KEY,
-  synced_at TEXT
+  synced_at TEXT,
+  next_page INTEGER NOT NULL DEFAULT 1,
+  sync_started_at TEXT
 );
 CREATE TABLE tasks (
   id TEXT PRIMARY KEY,
@@ -10,6 +12,12 @@ CREATE TABLE tasks (
   revision INTEGER NOT NULL DEFAULT 1
 );
 CREATE INDEX tasks_source ON tasks(source, updated_at);
+CREATE TABLE task_tombstones (
+  source TEXT NOT NULL REFERENCES task_sources(source),
+  id TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  PRIMARY KEY(source, id)
+);
 CREATE TABLE task_operations (
   id TEXT PRIMARY KEY,
   principal TEXT NOT NULL,

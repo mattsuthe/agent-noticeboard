@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { Alert, FlatList, Modal, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import { randomUUID } from "expo-crypto";
-import { Bucket, type Task } from "../../shared/tasks";
+import { Bucket, type TaskSummary } from "../../shared/tasks";
 import { Glass } from "./Glass";
 import { colors, styles as s } from "./theme";
 import { request } from "./relay";
@@ -68,7 +68,7 @@ export function Picker({ label, values, value, change, required = false }: {
 // Keep the UUID on transport failure. A retry cannot create a second handoff.
 export function useTaskSend() {
   const attempts = useRef(new Map<string, string>());
-  return (task: Task, name: string) => {
+  return (task: TaskSummary, name: string) => {
     const key = task.id + ":" + task.revision;
     Alert.alert("Send to " + name + "?", task.title, [
       { text: "Cancel", style: "cancel" },

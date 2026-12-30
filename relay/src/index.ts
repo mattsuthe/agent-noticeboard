@@ -231,6 +231,10 @@ async function handle(
   if (path === "/tasks" || path.startsWith("/tasks/")) {
     const principal = await isBot(req, env) ? "bot" : (await device(req, env)).id;
     const result = await taskRequest(env, principal, method, path, req.body ? await body(req) : {});
+    if ("results" in result && result.results.length && result.results.every(r => r.error)) {
+      const first = result.results[0];
+      return json({ ...result, error: first.error }, first.status);
+    }
     if ("accepted" in result) {
       ctx.waitUntil(drain(env));
       return json(result, 202);

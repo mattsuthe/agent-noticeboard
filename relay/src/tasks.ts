@@ -1,9 +1,9 @@
 import { CreateTask, edits, taskLabels, type Task } from "../../shared/tasks";
 import { Routes, taskAgent } from "../../shared/task-agents";
 import { SendTask, TaskAction } from "../../shared/task-handoff";
-import { github, TaskError } from "./github";
+import { github, GitHubRejection, TaskError } from "./github";
 import { hash } from "./security";
-import { ensureSource, readTasks, snapshot, sources, syncTasks, upsert } from "./task-store";
+import { ensureSource, readTask, readTasks, snapshot, sources, syncTasks, upsert } from "./task-store";
 import type { Env } from "./types";
 
 const conflict = () => new TaskError(409, "Task changed. Refresh and review before retrying.");
@@ -60,19 +60,25 @@ async function write(env: Env, principal: string, task: Task | undefined, action
   if (!sources(env).includes(source)) throw new TaskError(404, "Unknown source");
   const digest = await hash(JSON.stringify([task?.id, input]));
   const claim = await env.DB.prepare(`INSERT OR IGNORE INTO task_operations
-    (id,principal,request_hash,task_id,status,created_at) VALUES(?,?,?,?,'pending',?)`)
+    (id,principal,request_hash,task_id,status,created_at) VALUES(?,?,?,?,'pending',?)
+    ON CONFLICT(id) DO UPDATE SET status='pending',created_at=excluded.created_at
+    WHERE task_operations.status='retryable' AND task_operations.principal=excluded.principal
+      AND task_operations.request_hash=excluded.request_hash
+      AND NOT EXISTS (SELECT 1 FROM task_operations WHERE task_id=excluded.task_id AND status='pending')`)
     .bind(input.id, principal, digest, task?.id ?? null, Date.now()).run();
   if (!claim.meta.changes) {
     const previous = await env.DB.prepare("SELECT * FROM task_operations WHERE id=?").bind(input.id).first<Operation>();
     if (previous?.principal !== principal || previous.request_hash !== digest || previous.status !== "completed")
       throw new TaskError(409, "Operation pending, failed or conflicting. Refresh before retrying.");
-    return { operationId: input.id, task: (await readTasks(env, previous.task_id!))[0] };
+    return { operationId: input.id, task: await readTask(env, previous.task_id!) };
   }
+  let writeAttempted = false;
   try {
     const request = await github(env);
     let result: Response;
     if ("source" in input) {
       await ensureSource(env, source);
+      writeAttempted = true;
       result = await request(source, "", "POST", {
         title: input.title, body: input.body, labels: taskLabels([], input.bucket, input.areas),
       });
@@ -83,11 +89,12 @@ async function write(env: Env, principal: string, task: Task | undefined, action
       const remote = snapshot(source, await (await request(source, suffix)).json());
       if (remote.id !== task.id || remote.updatedAt < task.updatedAt) throw conflict();
       await upsert(env, remote).run();
-      if ((await readTasks(env, task.id))[0]?.revision !== input.revision) throw conflict();
+      if ((await readTask(env, task.id))?.revision !== input.revision) throw conflict();
       const patch = input.action === "move" ? { labels: taskLabels(remote.labels, input.bucket) }
         : input.action === "areas" ? { labels: taskLabels(remote.labels, undefined, input.areas) }
         : input.action === "edit" ? { title: input.title, body: input.body }
         : { state: action === "close" ? "closed" : "open" };
+      writeAttempted = true;
       result = await request(source, suffix, "PATCH", patch);
     }
     const updated = snapshot(source, await result.json());
@@ -96,17 +103,18 @@ async function write(env: Env, principal: string, task: Task | undefined, action
       upsert(env, updated),
       env.DB.prepare("UPDATE task_operations SET status='completed',task_id=? WHERE id=?").bind(updated.id, input.id),
     ]);
-    return { operationId: input.id, task: (await readTasks(env, updated.id))[0] };
+    return { operationId: input.id, task: await readTask(env, updated.id) };
   } catch (error) {
-    await env.DB.prepare("UPDATE task_operations SET status='failed' WHERE id=? AND status='pending'").bind(input.id).run();
+    const retryable = !writeAttempted || error instanceof GitHubRejection;
+    await env.DB.prepare("UPDATE task_operations SET status=? WHERE id=? AND status='pending'")
+      .bind(retryable ? "retryable" : "failed", input.id).run();
     throw error;
   }
 }
 
 export async function taskRequest(env: Env, principal: string, method: string, path: string, data: unknown) {
   if (path === "/tasks/sync" && method === "POST") {
-    await syncTasks(env);
-    return { synced: true };
+    return syncTasks(env);
   }
   if (path === "/tasks") {
     if (method === "GET") return { sources: sources(env), tasks: await readTasks(env), routes: routes(env) };
@@ -119,7 +127,7 @@ export async function taskRequest(env: Env, principal: string, method: string, p
   }
   const match = path.match(/^\/tasks\/(\d+)(?:\/(move|areas|close|reopen|edit|send))?$/);
   if (!match) throw new TaskError(404, "Unknown task route");
-  const [task] = await readTasks(env, match[1]);
+  const task = await readTask(env, match[1]);
   if (!task) throw new TaskError(404, "Task not found");
   if (method === "GET" && !match[2]) return { task, agent: taskAgent(task, routes(env)) };
   if (method === "POST" && match[2] === "send") {
