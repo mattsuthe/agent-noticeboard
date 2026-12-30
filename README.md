@@ -38,7 +38,7 @@ Deployments are disabled until you explicitly set `DEPLOY_ENABLED=true` in your 
 
 ## Calendar and next meeting
 
-Large and extra-large Bot Cards show a timeline beside the next meeting and its
+Large Bot Cards show a timeline beside the next meeting and its
 agenda. Smaller cards use the title and body. Publish a page named `review`
 first, then send this example to `POST /widget` after installing the new binary.
 [Integration details](docs/INTEGRATION.md#calendar-and-next-meeting) cover time

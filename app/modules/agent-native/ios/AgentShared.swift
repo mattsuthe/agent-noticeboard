@@ -134,7 +134,7 @@ public enum AgentShared {
    return AgentActionChoice(id:button.id,label:button.label)
   }
  }
- static func refresh() async throws { let data=try await request("/state?widgets=1");try save(data);try await flushActions();try await registerCachedWidgetToken() }
+ static func refresh() async throws { let data=try await request("/state?widgets=1&brief=1");try save(data);try await flushActions();try await registerCachedWidgetToken() }
  static func register(_ tokens:[String:Any]) async throws { _=try await request("/register",body:["tokens":tokens]) }
  static func registerCachedWidgetToken() async throws { if let token=defaults.string(forKey:"widgetPushToken") { try await register(["widget":token]) } }
  static func sendAction(_ id:String, widgetId:String? = nil) async throws {

@@ -38,15 +38,16 @@ for curl examples, configuration instructions and action context.
 The user chooses each placed widget's Content in iOS Edit Widget. Agent should
 create catalog entries before asking the user to select them, keep IDs stable,
 and author pageId destinations when richer context is available. New clients
-sync `/state?widgets=1`; old clients retain the legacy response. Named grid taps
-carry widgetId. Never claim a widget is placed or refreshed solely because APNs
-accepted its push; iOS controls placement and refresh scheduling.
+sync `/state?widgets=1&brief=1`. Older clients retain the legacy response.
+Named grid taps carry widgetId. APNs acceptance alone cannot confirm placement
+or refresh. iOS controls both.
 
 ## Calendar and next meeting
 
 The agent supplies the schedule. The app requests no calendar permission.
-Install the updated native build on all readers before sending `meetingBrief`.
-Older strict readers can reject the whole state. Publish the `review` page via
+Install the updated native build to display the timeline. The relay includes
+`meetingBrief` in device reads of `GET /state` only with `brief=1`. Bot reads
+always retain the brief. Publish the `review` page via
 `POST /pages`, then send this default Bot Card to `POST /widget` with bot auth.
 
 ```json
@@ -76,11 +77,15 @@ Older strict readers can reject the whole state. Publish the `review` page via
 ```
 
 For named content, add top-level `id`, `name` and `revision` as above. The large
-and extra-large layouts center the timeline on the next meeting. Hours follow
-the phone's time zone. Send ISO instants with a zone and supply the intended
-display date, day label and time range. Keep notes short and put full details
-on the linked page. Smaller families use the ordinary card. Taps keep their
-page destination. Republish as the schedule changes and omit the brief when
+layout centers the timeline on the next meeting. Hours follow the phone's time
+zone. Send ISO instants with a zone and supply the intended display date, day
+label and time range. Smaller families use the ordinary card.
+
+Taps open the linked page. Without a `pageId`, the relay generates a page from
+the meeting brief followed by the card body. Keep their combined Markdown
+within 10,000 characters to avoid truncation.
+
+Republish as the schedule changes and omit the brief when
 there is no next meeting. Each list of notes accepts up to 16 entries of 300
 characters each. Events and attendees each allow up to 64 entries.
 

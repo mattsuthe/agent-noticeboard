@@ -286,9 +286,20 @@ async function handle(
     const current = await state(env);
     // Pre-widget-link template builds strictly validate the default widgets.
     // Only upgraded clients opt into generated links and the named catalog.
-    if (new URL(req.url).searchParams.get("widgets") !== "1") return json(current);
-    const snapshot = await withWidgetPages(env, current);
-    return json({ ...snapshot, widgetInstances: (await namedWidgetPages(env, await widgetCatalog(env))).map(({ agentId: _agentId, ...item }) => item) });
+    const params = new URL(req.url).searchParams;
+    const includeWidgets = params.get("widgets") === "1";
+    const hideBrief = device && params.get("brief") !== "1";
+    const snapshot = includeWidgets ? await withWidgetPages(env, current) : current;
+    // Generate immutable pages from the full cards before filtering older device responses.
+    if (hideBrief) delete snapshot.widgets.botCard.meetingBrief;
+    if (!includeWidgets) return json(snapshot);
+    const named = await namedWidgetPages(env, await widgetCatalog(env));
+    const widgetInstances = named.map(({ agentId: _agentId, ...item }) => {
+      if (hideBrief && item.kind === "botCard" && "meetingBrief" in item.data)
+        delete item.data.meetingBrief;
+      return item;
+    });
+    return json({ ...snapshot, widgetInstances });
   }
   if (path === "/widgets/live" && method === "POST") {
     const { widgets } = LiveWidgets.parse(await body(req));

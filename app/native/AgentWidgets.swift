@@ -155,10 +155,10 @@ struct AgentWidgetView: View {
  }
  @ViewBuilder private func botCard(_ card: AgentCard) -> some View {
   switch family {
-  case .systemLarge where card.meetingBrief != nil, .systemExtraLarge where card.meetingBrief != nil:
+  case .systemLarge where card.meetingBrief != nil:
    if let brief = card.meetingBrief {
     MeetingBriefView(brief: brief, start: meetingDate(brief.nextMeeting.start),
-                     now: entry.date, expanded: family == .systemExtraLarge)
+                     now: entry.date)
    }
   case .accessoryInline:
    Text(card.title).lineLimit(1)
@@ -177,7 +177,7 @@ struct AgentWidgetView: View {
   default:
    VStack(alignment: .leading, spacing: 8) {
     Text(card.title).font(.headline).lineLimit(2)
-    Text(card.body).font(.body).lineLimit(family == .systemLarge || family == .systemExtraLarge ? 12 : 3)
+    Text(card.body).font(.body).lineLimit(family == .systemLarge ? 12 : 3)
     Spacer(minLength: 0)
     Text(timestamp(card.timestamp), style: .relative).font(.caption2).foregroundStyle(.secondary)
    }
@@ -257,7 +257,6 @@ private struct MeetingBriefView: View {
  let brief: AgentMeetingBrief
  let start: Date
  let now: Date
- let expanded: Bool
 
  private var meeting: AgentMeetingBrief.Meeting { brief.nextMeeting }
  private var people: String {
@@ -287,7 +286,7 @@ private struct MeetingBriefView: View {
      }
      Text(meeting.title).font(.headline).lineLimit(2).layoutPriority(1)
      Text(meeting.timeRange).font(.caption.weight(.medium))
-     if !people.isEmpty { Text(people).foregroundStyle(.secondary).lineLimit(expanded ? 2 : 1) }
+     if !people.isEmpty { Text(people).foregroundStyle(.secondary).lineLimit(1) }
      if !meeting.statusTags.isEmpty {
       Text(meeting.statusTags.joined(separator: "  ·  ")).fontWeight(.semibold)
      }
@@ -306,21 +305,20 @@ private struct MeetingBriefView: View {
   if !items.isEmpty {
    VStack(alignment: .leading, spacing: 1) {
     Text(title).fontWeight(.semibold)
-    Text(items.joined(separator: " • ")).foregroundStyle(.secondary).lineLimit(expanded ? 2 : 1)
+    Text(items.joined(separator: " • ")).foregroundStyle(.secondary).lineLimit(1)
    }
   }
  }
 
  private var schedule: some View {
   let hour = Calendar.current.dateInterval(of: .hour, for: start)?.start ?? start
-  let radius = expanded ? 3 : 2
   let timed = brief.events.map { (start: meetingDate($0.start), event: $0) }
    .sorted { $0.start < $1.start }
   return VStack(alignment: .leading, spacing: 3) {
    Text(brief.dayLabel).font(.subheadline.bold())
    Text(brief.date).monospacedDigit().foregroundStyle(.secondary)
    if brief.allDayCount > 0 { Text("\(brief.allDayCount) all day").fontWeight(.medium) }
-   ForEach(-radius...radius, id: \.self) { offset in
+   ForEach(-2...2, id: \.self) { offset in
     let slot = hour.addingTimeInterval(Double(offset) * 3600)
     let events = timed.filter { $0.start >= slot && $0.start < slot.addingTimeInterval(3600) }
     hourRow(slot, current: offset == 0, events: events.map(\.event))
@@ -332,7 +330,7 @@ private struct MeetingBriefView: View {
   let title = current ? meeting.title : events.first?.title
   let extra = events.count - (current && next == nil ? 0 : 1)
   return HStack(spacing: 5) {
-   Capsule().fill(Color(hex: (current ? next : events.first)?.color ?? "#858585"))
+   Capsule().fill(current ? Color(uiColor: .systemBackground) : Color(hex: events.first?.color ?? "#858585"))
     .opacity(title == nil ? 0.2 : 1).frame(width: 3)
    VStack(alignment: .leading, spacing: 1) {
     HStack(spacing: 2) {
@@ -480,7 +478,7 @@ struct BotCardWidget: Widget {
   AppIntentConfiguration(kind: "botCard", intent: SelectCardIntent.self, provider: CardProvider()) { AgentWidgetView(entry: $0, kind: "botCard") }
    .configurationDisplayName("Bot Card")
    .description("A fresh note from your agent, on the Home Screen or Lock Screen.")
-   .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
+   .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .accessoryInline, .accessoryCircular, .accessoryRectangular])
    .pushHandler(AgentPushHandler.self)
  }
 }

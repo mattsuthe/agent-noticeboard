@@ -98,6 +98,52 @@ describe("relay integration", () => {
     await call(`/widgets/${widget.id}?revision=2`, "DELETE");
     await call(`/pages/${page.id}`, "DELETE");
   });
+  it("filters meeting briefs only for older devices and links full meeting snapshots", async () => {
+    const pairing = await (await call("/pairings", "POST", {})).json<any>();
+    const enrollment = await (await call("/register", "POST", { pairingCode: pairing.code }, {})).json<any>();
+    const headers = { authorization: `Bearer ${enrollment.secret}`, "x-device-id": enrollment.deviceId };
+    const timestamp = "2026-12-15T09:00:00Z";
+    const meetingBrief = {
+      dayLabel: "Tuesday", date: "2026-12-15", allDayCount: 0, events: [],
+      nextMeeting: {
+        title: "Project review", start: timestamp, end: "2026-12-15T09:30:00Z",
+        timeRange: "09:00–09:30 UTC", attendees: [{ name: "Design lead", role: "Host" }],
+        statusTags: ["Agenda ready"],
+      },
+      coverToday: ["Prototype"], decisions: ["Launch date"],
+      openPromises: ["Share results"], afterThis: ["Planning"],
+    };
+    const data = { title: "Calendar", body: "Daily summary", timestamp, meetingBrief };
+    const card = { kind: "botCard", data };
+    expect((await call("/widget", "POST", card)).status).toBe(202);
+    expect((await call("/widget", "POST", { ...card, id: "agenda", name: "Agenda", revision: 0 })).status).toBe(202);
+
+    const read = async (query: string, bot = false) =>
+      (await call(`/state${query}`, "GET", undefined, bot ? undefined : headers)).json<any>();
+    expect((await read("")).widgets.botCard).not.toHaveProperty("meetingBrief");
+    const legacy = await read("?widgets=1");
+    expect(legacy.widgets.botCard).not.toHaveProperty("meetingBrief");
+    expect(legacy.widgetInstances[0].data).not.toHaveProperty("meetingBrief");
+    expect((await read("", true)).widgets.botCard.meetingBrief).toEqual(meetingBrief);
+    for (const state of [await read("?widgets=1&brief=1"), await read("?widgets=1", true)]) {
+      expect(state.widgets.botCard.meetingBrief).toEqual(meetingBrief);
+      expect(state.widgetInstances[0].data.meetingBrief).toEqual(meetingBrief);
+      expect(state.widgets.botCard.pageId).toBe(legacy.widgets.botCard.pageId);
+      expect(state.widgetInstances[0].data.pageId).toBe(legacy.widgetInstances[0].data.pageId);
+    }
+
+    for (const linked of [legacy.widgets.botCard, legacy.widgetInstances[0].data]) {
+      expect(linked.pageId).toMatch(/^widget-botCard-/);
+      const page = Page.parse(await (await call(`/pages/${linked.pageId}`, "GET", undefined, headers)).json());
+      for (const detail of [
+        data.body, meetingBrief.nextMeeting.title, meetingBrief.nextMeeting.timeRange,
+        "Design lead", "Host", "Agenda ready", "Cover Today", "Decisions", "Open Promises", "After This",
+        ...meetingBrief.coverToday, ...meetingBrief.decisions, ...meetingBrief.openPromises, ...meetingBrief.afterThis,
+      ]) expect(page.markdown).toContain(detail);
+    }
+    await call("/widgets/agenda?revision=1", "DELETE");
+    await call("/widget", "POST", { kind: "botCard", data: initialContent.widgets.botCard });
+  });
   it("manages independent named widgets without changing legacy state", async () => {
     const pairing = await (await call("/pairings", "POST", {})).json<any>();
     const enrollment = await (await call("/register", "POST", { pairingCode: pairing.code }, {})).json<any>();

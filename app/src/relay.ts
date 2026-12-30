@@ -91,7 +91,7 @@ export function sync(): Promise<AppState> {
 async function syncOnce(): Promise<AppState> {
   const auth = await credentials();
   if (!auth) throw new Error("Pair your iPhone in Settings.");
-  const state = State.parse(await requestWith(auth, "/state?widgets=1"));
+  const state = State.parse(await requestWith(auth, "/state?widgets=1&brief=1"));
   const current = await credentials();
   if (!current || cacheKey(current, "state") !== cacheKey(auth, "state")) throw new Error("Pairing changed. Refresh again.");
   await AgentNative.saveState(JSON.stringify(state));

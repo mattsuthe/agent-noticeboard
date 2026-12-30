@@ -1,4 +1,4 @@
-import { Widgets, type NamedWidget, FeedbackContext } from '../../shared/schema';
+import { Widgets, type NamedWidget, FeedbackContext, type MeetingBrief, PageWrite } from '../../shared/schema';
 import type { z } from 'zod';
 import { hash } from './security';
 import type { Env } from './types';
@@ -13,6 +13,28 @@ type TypedData = { [K in NamedWidget['kind']]: Extract<NamedWidget, { kind: K }>
   ? W extends NamedWidget ? Pick<W, 'kind' | 'data'> : never : never }[NamedWidget['kind']];
 type PageInsert = [string, string, string, string | number | null, string, string];
 type SourcePage = { id: string; title: string; markdown: string; updated_at: string; keep_until: string | number | null; feedback_context: string | null };
+
+function meetingMarkdown(brief: z.infer<typeof MeetingBrief>, body: string) {
+  const { title, timeRange, attendees, statusTags } = brief.nextMeeting;
+  const parts = [`## ${title}`, `${brief.dayLabel}, ${brief.date} · ${timeRange}`];
+  if (attendees.length) {
+    const names = attendees.map(({ name, role }) => role ? `${name} (${role})` : name);
+    parts.push(`Attendees: ${names.join(', ')}`);
+  }
+  if (statusTags.length) parts.push(`Status: ${statusTags.join(' · ')}`);
+  for (const [heading, notes] of [
+    ['Cover Today', brief.coverToday], ['Decisions', brief.decisions],
+    ['Open Promises', brief.openPromises], ['After This', brief.afterThis],
+  ] as const) {
+    if (notes.length) parts.push(`## ${heading}\n\n${notes.map(note => `- ${note}`).join('\n')}`);
+  }
+  if (body) parts.push(body);
+  // A valid card can exceed the page limit. Keep the meeting first and the page readable.
+  const markdown = parts.join('\n\n');
+  const limit = PageWrite.shape.markdown.maxLength!;
+  return markdown.length > limit ? markdown.slice(0, limit - 1) + '…' : markdown;
+}
+
 async function linkedData(inserts: PageInsert[], item: TypedData, updatedAt: string, context: z.infer<typeof FeedbackContext> = {}, sources = new Map<string, SourcePage>()): Promise<WidgetData['data']> {
   if (item.kind === 'buttonGrid') return item.data;
   if (item.data.pageId) {
@@ -26,12 +48,11 @@ async function linkedData(inserts: PageInsert[], item: TypedData, updatedAt: str
     inserts.push([id, source.title, source.markdown, source.keep_until, source.updated_at, JSON.stringify(linkedContext)]);
     return { ...item.data, pageId: id };
   }
-  const id = `widget-${item.kind}-${await hash(JSON.stringify(Object.keys(context).length ? { data: item.data, context } : item.data))}`;
   let title: string;
   let markdown: string;
   if (item.kind === 'botCard') {
     title = item.data.title;
-    markdown = item.data.body;
+    markdown = item.data.meetingBrief ? meetingMarkdown(item.data.meetingBrief, item.data.body) : item.data.body;
     updatedAt = item.data.timestamp;
   } else if (item.kind === 'metric') {
     title = item.data.label;
@@ -44,6 +65,10 @@ async function linkedData(inserts: PageInsert[], item: TypedData, updatedAt: str
       : 'No data in this snapshot.';
     if (chart.target !== undefined) markdown += `\n\nTarget: ${chart.target}${chart.unit ? ` ${chart.unit}` : ''}`;
   }
+  // Body-only snapshots already in storage are immutable. Give enriched briefs distinct links.
+  const identity = Object.keys(context).length ? { data: item.data, context } : item.data;
+  const snapshot = item.kind === 'botCard' && item.data.meetingBrief ? { identity, markdown } : identity;
+  const id = `widget-${item.kind}-${await hash(JSON.stringify(snapshot))}`;
   inserts.push([id, title || 'Widget details', markdown || 'No details in this snapshot.', null, updatedAt, JSON.stringify(context)]);
   return { ...item.data, pageId: id };
 }

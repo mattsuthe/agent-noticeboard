@@ -55,4 +55,4 @@ function install() {
   console.log(`Run now: launchctl kickstart ${target}/${label}`);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) install();
+if (process.argv[1] && fileURLToPath(import.meta.url) === realpathSync(process.argv[1])) install();
